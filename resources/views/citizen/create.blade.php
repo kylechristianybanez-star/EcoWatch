@@ -104,7 +104,10 @@
         <input type="hidden" name="lng" id="lng" value="{{ old_text('lng') }}">
       </div>
 
-      <button class="button primary" id="submit" type="submit" disabled>Submit Report</button>
+      <div class="button-row">
+        <button class="button primary" id="submit" type="submit" disabled>Submit Report</button>
+        <a class="button" href="{{ route($role . '.reports') }}">Cancel</a>
+      </div>
       <span class="subtitle" id="hint">Select a map location to enable submit.</span>
     </form>
   </div>

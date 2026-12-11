@@ -111,7 +111,7 @@ class WorkflowTest extends TestCase
         $report->refresh();
         $this->assertSame('Assigned', $report->status);
         $this->assertSame($juan->id, $report->collector_id);
-        $this->assertDatabaseCount('report_assignments', 4); // 3 seeded + this one
+        $this->assertDatabaseCount('report_assignments', 7); // 6 seeded + this one
 
         // 4. The collector sees it with a Start Cleanup button.
         $this->loginAs('collector@ecowatch.com')->get('/collector/dashboard')

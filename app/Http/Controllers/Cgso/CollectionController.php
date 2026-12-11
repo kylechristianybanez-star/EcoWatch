@@ -9,6 +9,7 @@ use App\Models\Truck;
 use App\Models\TruckCrewMember;
 use App\Models\TruckRoute;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /** Monitors route progress, daily crew deployment, and collector notes. */
 class CollectionController extends Controller
@@ -26,9 +27,16 @@ class CollectionController extends Controller
             $notesQuery->where('truck_id', $noteTruckId);
         }
         $rawNoteDate = $request->query('note_date');
-        if (is_string($rawNoteDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawNoteDate)) {
-            $noteDate = $rawNoteDate;
-            $notesQuery->whereDate('created_at', $noteDate);
+        if (is_string($rawNoteDate) && $rawNoteDate !== '') {
+            try {
+                $parsedDate = Carbon::createFromFormat('Y-m-d', $rawNoteDate);
+                if ($parsedDate && $parsedDate->format('Y-m-d') === $rawNoteDate) {
+                    $noteDate = $rawNoteDate;
+                    $notesQuery->whereDate('created_at', $noteDate);
+                }
+            } catch (\Exception $error) {
+                $noteDate = '';
+            }
         }
         $notes = $notesQuery->paginate(15)->withQueryString();
 

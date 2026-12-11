@@ -14,12 +14,18 @@ use App\Models\TruckRoute;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
-/** Small test data that mirrors the Figma demo screens. Safe to run more than once. */
+/** Realistic Surigao City demo data for EcoWatch. Safe to run more than once. */
 class DatabaseSeeder extends Seeder
 {
     /** Creates the user if the email does not exist yet. */
-    private function makeUser(string $email, string $name, string $role, string $password, ?Barangay $barangay = null)
-    {
+    private function makeUser(
+        string $email,
+        string $name,
+        string $role,
+        string $password,
+        ?Barangay $barangay = null,
+        ?string $phone = null
+    ) {
         $barangayId = null;
         if ($barangay) {
             $barangayId = $barangay->id;
@@ -27,44 +33,68 @@ class DatabaseSeeder extends Seeder
 
         return User::firstOrCreate(
             ['email' => $email],
-            ['name' => $name, 'role' => $role, 'password' => $password, 'barangay_id' => $barangayId]
+            [
+                'name' => $name,
+                'role' => $role,
+                'password' => $password,
+                'barangay_id' => $barangayId,
+                'phone' => $phone,
+            ]
         );
     }
 
     public function run(): void
     {
         $barangays = [];
-        $barangayNames = ['San Juan', 'Washington', 'Luna', 'Taft', 'Rizal', 'Bonifacio', 'Ipil', 'Alang-alang', 'Anomar', 'Lipata'];
+        $barangayNames = [
+            'San Juan',
+            'Washington',
+            'Luna',
+            'Taft',
+            'Rizal',
+            'Bonifacio',
+            'Ipil',
+            'Alang-alang',
+            'Anomar',
+            'Lipata',
+        ];
         foreach ($barangayNames as $name) {
             $barangays[$name] = Barangay::firstOrCreate(['name' => $name]);
         }
 
-        $admin = $this->makeUser('admin@ecowatch.com', 'City Admin', 'cgso', 'admin123');
-        $maria = $this->makeUser('resident@ecowatch.com', 'Maria Clara', 'resident', 'resident123', $barangays['San Juan']);
-        $roberto = $this->makeUser('official.sanjuan@ecowatch.com', 'Roberto Cruz', 'official', 'official123', $barangays['San Juan']);
+        // ---- Core Users (preserve initial IDs 1..8) ----
+        $admin = $this->makeUser('admin@ecowatch.com', 'City Admin', 'cgso', 'admin123', null, '0917-100-0001');
+        $maria = $this->makeUser('resident@ecowatch.com', 'Maria Clara', 'resident', 'resident123', $barangays['San Juan'], '0917-200-0101');
+        $roberto = $this->makeUser('official.sanjuan@ecowatch.com', 'Roberto Cruz', 'official', 'official123', $barangays['San Juan'], '0917-300-0101');
         $collectors = [
-            1 => $this->makeUser('collector@ecowatch.com', 'Juan Dela Cruz', 'collector', 'collector123'),
-            2 => $this->makeUser('pedro@ecowatch.com', 'Pedro Santos', 'collector', 'collector123'),
-            3 => $this->makeUser('mario@ecowatch.com', 'Mario Reyes', 'collector', 'collector123'),
-            4 => $this->makeUser('ana@ecowatch.com', 'Ana Villanueva', 'collector', 'collector123'),
-            5 => $this->makeUser('carlo@ecowatch.com', 'Carlo Ramos', 'collector', 'collector123'),
+            1 => $this->makeUser('collector@ecowatch.com', 'Juan Dela Cruz', 'collector', 'collector123', null, '0917-400-0001'),
+            2 => $this->makeUser('pedro@ecowatch.com', 'Pedro Santos', 'collector', 'collector123', null, '0917-400-0002'),
+            3 => $this->makeUser('mario@ecowatch.com', 'Mario Reyes', 'collector', 'collector123', null, '0917-400-0003'),
+            4 => $this->makeUser('ana@ecowatch.com', 'Ana Villanueva', 'collector', 'collector123', null, '0917-400-0004'),
+            5 => $this->makeUser('carlo@ecowatch.com', 'Carlo Ramos', 'collector', 'collector123', null, '0917-400-0005'),
         ];
+
+        // ---- Additional Barangay Officials, Residents, & Backup Collector ----
+        $elenaOfficial = $this->makeUser('official.washington@ecowatch.com', 'Elena Reyes', 'official', 'official123', $barangays['Washington'], '0917-300-0102');
+        $marcoOfficial = $this->makeUser('official.taft@ecowatch.com', 'Marco Villanueva', 'official', 'official123', $barangays['Taft'], '0917-300-0103');
+        $liza = $this->makeUser('resident.washington@ecowatch.com', 'Liza Mendoza', 'resident', 'resident123', $barangays['Washington'], '0917-200-0102');
+        $jose = $this->makeUser('resident.taft@ecowatch.com', 'Jose Bautista', 'resident', 'resident123', $barangays['Taft'], '0917-200-0103');
+        $backupTwo = $this->makeUser('backup2@ecowatch.com', 'Arnel Torres', 'collector', 'collector123', null, '0917-400-0006');
 
         // ---- Trucks ----
         // Every record is looked up first, so running the seeder again never duplicates or overwrites anything.
         $truckInfo = [
-            1 => ['ABC-1234', 10, 'On Route', '#2F9E44'],
-            2 => ['DEF-5678', 8, 'On Route', '#1971C2'],
-            3 => ['GHI-9012', 10, 'Available', '#E8590C'],
-            4 => ['JKL-3456', 6, 'Maintenance', '#9C36B5'],
-            5 => ['MNO-7890', 10, 'Available', '#E03131'],
+            1 => ['ABC-1234', 10, 'On Route', '#2F9E44', null],
+            2 => ['DEF-5678', 8, 'On Route', '#1971C2', $backupTwo->id],
+            3 => ['GHI-9012', 10, 'Available', '#E8590C', null],
+            4 => ['JKL-3456', 6, 'Maintenance', '#9C36B5', null],
+            5 => ['MNO-7890', 10, 'Available', '#E03131', null],
         ];
         $trucks = [];
         foreach ($truckInfo as $number => $info) {
             $code = 'TRUCK-00'.$number;
             $truck = Truck::where('truck_code', $code)->first();
             if (! $truck) {
-                // A plate number or driver that is already used by another truck is not used twice.
                 $plate = $info[0];
                 if (Truck::where('plate_number', $plate)->exists()) {
                     $plate = 'DEMO-'.$number.'00'.$number;
@@ -73,6 +103,13 @@ class DatabaseSeeder extends Seeder
                 if (Truck::where('collector_id', $collectorId)->exists()) {
                     $collectorId = null;
                 }
+                $backupCollectorId = $info[4];
+                if ($backupCollectorId && (
+                    Truck::where('collector_id', $backupCollectorId)->exists()
+                    || Truck::where('backup_collector_id', $backupCollectorId)->exists()
+                )) {
+                    $backupCollectorId = null;
+                }
                 $truck = Truck::create([
                     'truck_code' => $code,
                     'plate_number' => $plate,
@@ -80,6 +117,7 @@ class DatabaseSeeder extends Seeder
                     'status' => $info[2],
                     'color' => $info[3],
                     'collector_id' => $collectorId,
+                    'backup_collector_id' => $backupCollectorId,
                 ]);
             }
             $trucks[$number] = $truck;
@@ -114,10 +152,10 @@ class DatabaseSeeder extends Seeder
         // [truck, route name, barangay, path, streets, days, pickup time]
         $routes = [
             [1, 'Route A', 'San Juan', [[9.7915, 125.4890], [9.7898, 125.4905], [9.7885, 125.4918]], ['Washington Street', 'Rizal Street', 'Borromeo Street', 'Luna Street'], ['Mon', 'Wed', 'Fri'], '08:00'],
-            [2, 'Route B', 'Washington', [[9.7925, 125.4960], [9.7910, 125.4945], [9.7895, 125.4935]], ['Burgos Street'], ['Tue', 'Thu'], '07:00'],
-            [3, 'Route C', 'Luna', [[9.7870, 125.4985], [9.7860, 125.4970], [9.7850, 125.4955]], ['Luna Street'], ['Wed'], '08:00'],
-            [4, 'Route D', 'Taft', [[9.7935, 125.4920], [9.7928, 125.4930], [9.7920, 125.4940]], ['Taft Avenue'], ['Thu'], '13:00'],
-            [5, 'Route E', 'Rizal', [[9.7840, 125.4900], [9.7855, 125.4915], [9.7865, 125.4930]], ['Del Pilar Street'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], '07:00'],
+            [2, 'Route B', 'Washington', [[9.7925, 125.4960], [9.7910, 125.4945], [9.7895, 125.4935]], ['Burgos Street', 'Narciso Street', 'San Nicolas Street'], ['Tue', 'Thu'], '07:00'],
+            [3, 'Route C', 'Luna', [[9.7870, 125.4985], [9.7860, 125.4970], [9.7850, 125.4955]], ['Luna Street', 'Magsaysay Street', 'Roxas Street'], ['Wed'], '08:00'],
+            [4, 'Route D', 'Taft', [[9.7935, 125.4920], [9.7928, 125.4930], [9.7920, 125.4940]], ['Taft Avenue', 'Bilang-Bilang Street', 'Diez Street'], ['Thu'], '13:00'],
+            [5, 'Route E', 'Rizal', [[9.7840, 125.4900], [9.7855, 125.4915], [9.7865, 125.4930]], ['Del Pilar Street', 'Bonifacio Street', 'Magallanes Street'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], '07:00'],
         ];
         foreach ($routes as $row) {
             $truckNumber = $row[0];
@@ -153,106 +191,268 @@ class DatabaseSeeder extends Seeder
             [3, 'Ipil', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], '15:00'],
         ];
         foreach ($extraSchedules as $row) {
-            $alreadyThere = Schedule::where('truck_id', $trucks[$row[0]]->id)->where('barangay_id', $barangays[$row[1]]->id)->exists();
+            $alreadyThere = Schedule::where('truck_id', $trucks[$row[0]]->id)
+                ->where('barangay_id', $barangays[$row[1]]->id)
+                ->exists();
             if (! $alreadyThere) {
-                Schedule::create(['truck_id' => $trucks[$row[0]]->id, 'barangay_id' => $barangays[$row[1]]->id, 'days' => $row[2], 'pickup_time' => $row[3], 'is_active' => true]);
+                Schedule::create([
+                    'truck_id' => $trucks[$row[0]]->id,
+                    'barangay_id' => $barangays[$row[1]]->id,
+                    'days' => $row[2],
+                    'pickup_time' => $row[3],
+                    'is_active' => true,
+                ]);
             }
         }
 
-        // ---- Announcements ----
+        // ---- Announcements (dated relative to today) ----
+        $today = now();
         $announcements = [
-            ['Schedule Change', 'Holiday Schedule Adjustment', 'Collection for Barangay San Juan on August 28 will move to August 29 due to a local holiday.', '2026-08-25'],
-            ['Truck Maintenance', 'Truck #04 Under Maintenance', 'Truck #04 is temporarily under maintenance. Route D collection may be delayed this week.', '2026-08-22'],
-            ['Cleanup Drive', 'Coastal Cleanup Drive - September 6', 'Join the community coastal cleanup drive at Lipata Port. Volunteers may register at the barangay hall.', '2026-08-18'],
+            [
+                'Schedule Change',
+                'Early Morning Collection Reminder',
+                'Residents in San Juan and Washington are reminded to bring out tied waste sacks before 7:00 AM on scheduled pickup days.',
+                $today->copy()->subDays(1)->toDateString(),
+            ],
+            [
+                'Truck Maintenance',
+                'Truck #04 Under Maintenance',
+                'Truck #04 (JKL-3456) is temporarily under maintenance. Route D (Barangay Taft) collections may be delayed until repairs finish.',
+                $today->copy()->subDays(3)->toDateString(),
+            ],
+            [
+                'Cleanup Drive',
+                'Surigao City Coastal Cleanup Drive',
+                'Join the weekend community coastal cleanup drive near Lipata Port at 6:00 AM. Gloves and sacks will be provided.',
+                $today->copy()->subDays(6)->toDateString(),
+            ],
         ];
         foreach ($announcements as $row) {
-            Announcement::firstOrCreate(['title' => $row[1]], ['category' => $row[0], 'body' => $row[2], 'published_on' => $row[3]]);
+            Announcement::firstOrCreate(
+                ['title' => $row[1]],
+                ['category' => $row[0], 'body' => $row[2], 'published_on' => $row[3]]
+            );
         }
 
-        // ---- Sample reports, one for each stage ----
-        // [category, barangay, reporter, location, description, lat, lng, status, date, truck number, collector number]
-        $reports = [
-            ['Overflowing Garbage', 'San Juan', $maria, 'Near Washington St. corner, San Juan', 'Garbage bin overflowing for 3 days, attracting flies.', 9.7905, 125.4905, 'For Verification', '2026-08-20', 1, 1],
-            ['Illegal Dumping', 'Luna', $maria, 'Vacant lot beside Ipil St., Luna', 'Someone dumped construction waste on the vacant lot.', 9.7862, 125.4972, 'In Progress', '2026-08-24', 3, 3],
-            ['Missed Collection', 'San Juan', $roberto, 'Rizal Street, San Juan', 'Truck did not pass on Wednesday.', 9.7893, 125.4912, 'Pending', '2026-08-27', null, null],
-            ['Uncollected Garbage', 'Rizal', $maria, 'Del Pilar Street, Rizal', 'Sacks left on the roadside after collection.', 9.7850, 125.4918, 'Resolved', '2026-08-15', 5, 5],
-        ];
+        // ---- Realistic Sample Reports across statuses and time periods ----
+        // Preserve test invariants:
+        // - RPT-1001..1004 keep exact barangays, reporters, and statuses.
+        // - RPT-1004 keeps no before/after review record (used by legacy test cases).
+        // - RPT-1005..1007 are Closed reports across Weekly, Monthly, and Yearly ranges.
         $statusMessages = [
             'Pending' => 'Report submitted.',
             'Assigned' => 'Assigned to a collector.',
             'In Progress' => 'Collector started the cleanup.',
             'For Verification' => 'Cleanup submitted. Waiting for the CGSO Administrator to verify.',
             'Resolved' => 'Cleanup approved by the CGSO Administrator.',
+            'Closed' => 'Resident confirmed the cleanup is complete.',
         ];
-        $statusOrder = ['Pending', 'Assigned', 'In Progress', 'For Verification', 'Resolved'];
+        $statusOrder = ['Pending', 'Assigned', 'In Progress', 'For Verification', 'Resolved', 'Closed'];
+
+        $thisWeekDate = $today->copy()->subDays(2);
+        $lastMonthDate = $today->copy()->subMonthNoOverflow()->startOfMonth()->addDays(10);
+        $earlierThisYearDate = $today->copy()->subMonthsNoOverflow(3)->startOfMonth()->addDays(12);
+
+        $reports = [
+            [
+                'category' => 'Overflowing Garbage',
+                'barangay' => 'San Juan',
+                'reporter' => $maria,
+                'location' => 'Near Washington St. corner, San Juan',
+                'description' => 'Garbage bin overflowing for 3 days, attracting flies.',
+                'lat' => 9.7905,
+                'lng' => 125.4905,
+                'status' => 'For Verification',
+                'date' => $thisWeekDate,
+                'truck' => 1,
+                'collector' => 1,
+                'photo' => 'img/sample-proof.png',
+                'has_cleanup_photos' => true,
+            ],
+            [
+                'category' => 'Illegal Dumping',
+                'barangay' => 'Luna',
+                'reporter' => $maria,
+                'location' => 'Vacant lot beside Luna St., Barangay Luna',
+                'description' => 'Someone dumped waste sacks and cardboard boxes beside the concrete fence.',
+                'lat' => 9.7862,
+                'lng' => 125.4972,
+                'status' => 'In Progress',
+                'date' => $today->copy()->subDay(),
+                'truck' => 3,
+                'collector' => 3,
+                'photo' => 'img/sample-dumping.jpg',
+                'has_cleanup_photos' => false,
+            ],
+            [
+                'category' => 'Missed Collection',
+                'barangay' => 'San Juan',
+                'reporter' => $roberto,
+                'location' => 'Rizal Street, San Juan',
+                'description' => 'Tied garbage sacks along Rizal Street were left uncollected after morning pickup.',
+                'lat' => 9.7893,
+                'lng' => 125.4912,
+                'status' => 'Pending',
+                'date' => $today->copy(),
+                'truck' => null,
+                'collector' => null,
+                'photo' => 'img/sample-sacks.jpg',
+                'has_cleanup_photos' => false,
+            ],
+            [
+                'category' => 'Uncollected Garbage',
+                'barangay' => 'Rizal',
+                'reporter' => $maria,
+                'location' => 'Del Pilar Street, Rizal',
+                'description' => 'Sacks left on the roadside after collection.',
+                'lat' => 9.7850,
+                'lng' => 125.4918,
+                'status' => 'Resolved',
+                'date' => $today->copy()->subDays(3),
+                'truck' => 5,
+                'collector' => 5,
+                'photo' => 'img/sample-sacks.jpg',
+                'has_cleanup_photos' => false,
+            ],
+            [
+                'category' => 'Overflowing Garbage',
+                'barangay' => 'Washington',
+                'reporter' => $liza,
+                'location' => 'Burgos Street corner Narciso St., Washington',
+                'description' => 'Corner sidewalk bin overflowed with black garbage bags over the weekend.',
+                'lat' => 9.7916,
+                'lng' => 125.4952,
+                'status' => 'Closed',
+                'date' => $thisWeekDate,
+                'truck' => 2,
+                'collector' => 2,
+                'photo' => 'img/sample-proof.png',
+                'has_cleanup_photos' => true,
+            ],
+            [
+                'category' => 'Illegal Dumping',
+                'barangay' => 'Taft',
+                'reporter' => $jose,
+                'location' => 'Bilang-Bilang Port Road, Barangay Taft',
+                'description' => 'Dumped waste sacks and boxes piled beside a vacant lot fence.',
+                'lat' => 9.7931,
+                'lng' => 125.4926,
+                'status' => 'Closed',
+                'date' => $lastMonthDate,
+                'truck' => 3,
+                'collector' => 3,
+                'photo' => 'img/sample-dumping.jpg',
+                'has_cleanup_photos' => true,
+            ],
+            [
+                'category' => 'Uncollected Garbage',
+                'barangay' => 'Ipil',
+                'reporter' => $liza,
+                'location' => 'National Highway curb, Barangay Ipil',
+                'description' => 'Several garbage sacks lined up along the residential curb needed pickup.',
+                'lat' => 9.7825,
+                'lng' => 125.4620,
+                'status' => 'Closed',
+                'date' => $earlierThisYearDate,
+                'truck' => 5,
+                'collector' => 5,
+                'photo' => 'img/sample-sacks.jpg',
+                'has_cleanup_photos' => true,
+            ],
+        ];
 
         foreach ($reports as $index => $row) {
-            // Each demo report has its own fixed token. If it exists, the report was already seeded: keep it as it is.
             $token = 'demo-seed-report-'.($index + 1);
             if (Report::where('submission_token', $token)->exists()) {
                 continue;
             }
 
-            // The code is the next free RPT number, so it never repeats the code of a real report.
             $codeNumber = 1001 + $index;
             while (Report::where('code', 'RPT-'.$codeNumber)->exists()) {
                 $codeNumber++;
             }
 
-            $status = $row[7];
+            $status = $row['status'];
+            $createdAt = $row['date']->copy();
             $truckId = null;
-            if ($row[9]) {
-                $truckId = $trucks[$row[9]]->id;
+            if ($row['truck']) {
+                $truckId = $trucks[$row['truck']]->id;
             }
             $collectorId = null;
-            if ($row[10]) {
-                $collectorId = $collectors[$row[10]]->id;
+            if ($row['collector']) {
+                $collectorId = $collectors[$row['collector']]->id;
             }
-            $hasPhotos = ($index === 0);
+
             $assignedAt = null;
             if ($collectorId) {
-                $assignedAt = $row[8];
+                $assignedAt = $createdAt->copy()->addHours(2);
             }
+            $startedAt = null;
+            if (in_array($status, ['In Progress', 'For Verification', 'Resolved', 'Closed'], true)) {
+                $startedAt = $createdAt->copy()->addHours(3);
+            }
+
+            $hasPhotos = $row['has_cleanup_photos'];
             $beforePhoto = null;
             $afterPhoto = null;
             $submittedAt = null;
             if ($hasPhotos) {
                 $beforePhoto = 'img/sample-before.jpg';
                 $afterPhoto = 'img/sample-after.jpg';
-                $submittedAt = $row[8];
+                $submittedAt = $createdAt->copy()->addHours(5);
             }
+
             $verifiedBy = null;
             $verifiedAt = null;
-            if ($status === 'Resolved') {
+            if (in_array($status, ['Resolved', 'Closed'], true)) {
                 $verifiedBy = $admin->id;
-                $verifiedAt = $row[8];
+                $verifiedAt = $createdAt->copy()->addHours(7);
+            }
+
+            $feedback = null;
+            $feedbackAt = null;
+            if ($status === 'Closed') {
+                $feedback = 'Resolved';
+                $feedbackAt = $createdAt->copy()->addHours(9);
             }
 
             $report = Report::create([
                 'code' => 'RPT-'.$codeNumber,
                 'submission_token' => $token,
-                'category' => $row[0],
-                'barangay_id' => $barangays[$row[1]]->id,
-                'user_id' => $row[2]->id,
-                'location_text' => $row[3],
-                'description' => $row[4],
-                'lat' => $row[5],
-                'lng' => $row[6],
+                'category' => $row['category'],
+                'barangay_id' => $barangays[$row['barangay']]->id,
+                'user_id' => $row['reporter']->id,
+                'location_text' => $row['location'],
+                'description' => $row['description'],
+                'lat' => $row['lat'],
+                'lng' => $row['lng'],
                 'status' => $status,
                 'assigned_truck_id' => $truckId,
                 'collector_id' => $collectorId,
                 'assigned_at' => $assignedAt,
-                'photo_path' => 'img/sample-proof.png',
+                'started_at' => $startedAt,
+                'photo_path' => $row['photo'],
                 'before_photo' => $beforePhoto,
                 'after_photo' => $afterPhoto,
                 'submitted_at' => $submittedAt,
                 'verified_by' => $verifiedBy,
                 'verified_at' => $verifiedAt,
+                'resident_feedback' => $feedback,
+                'feedback_at' => $feedbackAt,
             ]);
+
+            $report->timestamps = false;
+            $report->created_at = $createdAt;
+            $report->updated_at = $createdAt;
+            $report->save();
 
             // Timeline: one line for every step up to the current status.
             foreach ($statusOrder as $step) {
-                $report->logs()->create(['status' => $step, 'message' => $statusMessages[$step], 'logged_on' => $row[8]]);
+                $report->logs()->create([
+                    'status' => $step,
+                    'message' => $statusMessages[$step],
+                    'logged_on' => $createdAt->toDateString(),
+                ]);
                 if ($step === $status) {
                     break;
                 }
@@ -274,6 +474,14 @@ class DatabaseSeeder extends Seeder
                     'before_photo' => 'img/sample-before.jpg',
                     'after_photo' => 'img/sample-after.jpg',
                 ]);
+                if (in_array($status, ['Resolved', 'Closed'], true)) {
+                    ReportReview::create([
+                        'report_id' => $report->id,
+                        'action' => 'Approved',
+                        'user_id' => $admin->id,
+                        'remarks' => 'Verified clean against before and after proof.',
+                    ]);
+                }
             }
         }
     }

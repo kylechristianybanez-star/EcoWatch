@@ -60,6 +60,9 @@
       </div>
 
       <div class="filter-count">{{ $schedules->count() }} schedule(s) found</div>
+      @if(request()->filled('barangay') || request()->filled('day') || request()->filled('truck'))
+        <a class="button small" href="{{ route('schedule') }}">Reset</a>
+      @endif
     </form>
 
     <div class="table-wrap">

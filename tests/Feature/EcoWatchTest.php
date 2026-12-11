@@ -85,7 +85,7 @@ class EcoWatchTest extends TestCase
     public function test_dashboard_counts_come_from_database(): void
     {
         $r = $this->as('admin@ecowatch.com')->get('/cgso/dashboard');
-        $r->assertViewHas('stats', fn ($s) => $s['Total Trucks'] === Truck::count() && $s['Unresolved Reports'] === 3 && $s['Resolved Reports'] === 1 && $s['Total Collectors'] === 5);
+        $r->assertViewHas('stats', fn ($s) => $s['Total Trucks'] === Truck::count() && $s['Unresolved Reports'] === 3 && $s['Resolved Reports'] === 4 && $s['Total Collectors'] === 6);
         Truck::create(['truck_code' => 'TRUCK-006', 'plate_number' => 'ZZZ-1', 'capacity_tons' => 5]);
         $this->as('admin@ecowatch.com')->get('/cgso/dashboard')->assertViewHas('stats', fn ($s) => $s['Total Trucks'] === 6);
     }
