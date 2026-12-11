@@ -56,7 +56,7 @@
     @endif
 
     <p class="subtitle no-top-margin">
-      @if($user->role === 'official' && $user->barangay)
+      @if(($user->role === 'official' || $user->role === 'resident') && $user->barangay)
         Role: {{ $user->roleLabel() }} — Barangay {{ $user->barangay->name }}
       @else
         Role: {{ $user->roleLabel() }}

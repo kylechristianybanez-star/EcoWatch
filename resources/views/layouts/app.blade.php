@@ -6,9 +6,9 @@
       <div class="brand-row">
         @include('partials.brand')
         @auth
-          @if(auth()->user()->role === 'official' && auth()->user()->barangay)
+          @if((auth()->user()->role === 'official' || auth()->user()->role === 'resident') && auth()->user()->barangay)
             <span class="role-chip role-chip-stacked">
-              <small>Barangay Official</small>
+              <small>{{ auth()->user()->roleLabel() }}</small>
               <strong>{{ auth()->user()->barangay->name }}</strong>
             </span>
           @elseif(auth()->user()->role !== 'cgso')
