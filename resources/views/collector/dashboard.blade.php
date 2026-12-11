@@ -312,6 +312,17 @@
             {{ $report->code }} — {{ $report->category }}
             <span class="badge {{ $report->badge_class }}">{{ $report->status }}</span>
             <span class="subtitle">The CGSO Administrator approved this cleanup.</span>
+            @if($report->feedback_rating || $report->feedback_comment)
+              <div class="subtitle">
+                @if($report->feedback_rating)
+                  <span class="star-display">{{ $report->starsText() }}</span>
+                  <b>{{ $report->feedback_rating }}/5</b>
+                @endif
+                @if($report->feedback_comment)
+                  · "{{ $report->feedback_comment }}"
+                @endif
+              </div>
+            @endif
           </div>
         @endforeach
       @endif

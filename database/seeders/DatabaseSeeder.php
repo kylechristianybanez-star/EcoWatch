@@ -328,6 +328,8 @@ class DatabaseSeeder extends Seeder
                 'collector' => 2,
                 'photo' => 'img/sample-proof.png',
                 'has_cleanup_photos' => true,
+                'rating' => 5,
+                'comment' => 'Very fast pickup and the sidewalk corner was swept clean.',
             ],
             [
                 'category' => 'Illegal Dumping',
@@ -343,6 +345,8 @@ class DatabaseSeeder extends Seeder
                 'collector' => 3,
                 'photo' => 'img/sample-dumping.jpg',
                 'has_cleanup_photos' => true,
+                'rating' => 4,
+                'comment' => 'All dumped waste sacks were removed cleanly.',
             ],
             [
                 'category' => 'Uncollected Garbage',
@@ -358,6 +362,8 @@ class DatabaseSeeder extends Seeder
                 'collector' => 5,
                 'photo' => 'img/sample-sacks.jpg',
                 'has_cleanup_photos' => true,
+                'rating' => 5,
+                'comment' => 'Thank you to the crew for clearing the roadside quickly.',
             ],
         ];
 
@@ -410,9 +416,13 @@ class DatabaseSeeder extends Seeder
             }
 
             $feedback = null;
+            $feedbackRating = null;
+            $feedbackComment = null;
             $feedbackAt = null;
             if ($status === 'Closed') {
                 $feedback = 'Resolved';
+                $feedbackRating = $row['rating'] ?? null;
+                $feedbackComment = $row['comment'] ?? null;
                 $feedbackAt = $createdAt->copy()->addHours(9);
             }
 
@@ -438,6 +448,8 @@ class DatabaseSeeder extends Seeder
                 'verified_by' => $verifiedBy,
                 'verified_at' => $verifiedAt,
                 'resident_feedback' => $feedback,
+                'feedback_rating' => $feedbackRating,
+                'feedback_comment' => $feedbackComment,
                 'feedback_at' => $feedbackAt,
             ]);
 

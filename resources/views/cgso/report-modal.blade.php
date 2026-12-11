@@ -179,6 +179,15 @@
         @else
           —
         @endif
+        @if($report->feedback_rating)
+          <div>
+            <span class="star-display">{{ $report->starsText() }}</span>
+            <b>{{ $report->feedback_rating }}/5</b>
+          </div>
+        @endif
+        @if($report->feedback_comment)
+          <div class="subtitle">"{{ $report->feedback_comment }}"</div>
+        @endif
       </div>
     </div>
 

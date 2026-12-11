@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Cgso;
 
 use App\Http\Controllers\Controller;
+use App\Models\Barangay;
 use App\Models\Report;
 use App\Models\Schedule;
 use App\Models\Truck;
@@ -11,14 +12,34 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
-/** Summary stats and charts for the CGSO dashboard. */
+/** Summary stats, detailed custom reports, and charts for the CGSO dashboard. */
 class DashboardController extends Controller
 {
-    /** Resolves Weekly, Monthly, Yearly, or All-Time date boundaries from query input. */
+    /** Parses a YYYY-MM-DD query string safely, returning $fallback when invalid. */
+    private function parseDateInput(mixed $rawValue, Carbon $fallback): Carbon
+    {
+        if (! is_string($rawValue) || $rawValue === '') {
+            return $fallback->copy();
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', $rawValue);
+            if ($parsed && $parsed->format('Y-m-d') === $rawValue) {
+                return $parsed;
+            }
+        } catch (\Exception $error) {
+            return $fallback->copy();
+        }
+
+        return $fallback->copy();
+    }
+
+    /** Resolves Daily, Weekly, Monthly, Yearly, Custom (From-To), or All-Time range. */
     private function resolvePeriodRange(Request $request): array
     {
+        $allowedPeriods = ['daily', 'weekly', 'monthly', 'yearly', 'custom'];
         $period = $request->query('period');
-        if (! in_array($period, ['weekly', 'monthly', 'yearly'], true)) {
+        if (! in_array($period, $allowedPeriods, true)) {
             $period = 'all';
         }
 
@@ -26,17 +47,29 @@ class DashboardController extends Controller
         $weekDate = $now->toDateString();
         $monthValue = $now->format('Y-m');
         $yearValue = $now->format('Y');
+        $defaultFrom = $now->copy()->subDays(6);
+        $dateFrom = $defaultFrom->toDateString();
+        $dateTo = $now->toDateString();
+
+        if ($period === 'daily') {
+            $start = $now->copy()->startOfDay();
+            $end = $now->copy()->endOfDay();
+
+            return [
+                'period' => 'daily',
+                'label' => 'Today ('.$now->format('M j, Y').')',
+                'start' => $start,
+                'end' => $end,
+                'weekDate' => $weekDate,
+                'monthValue' => $monthValue,
+                'yearValue' => $yearValue,
+                'dateFrom' => $dateTo,
+                'dateTo' => $dateTo,
+            ];
+        }
 
         if ($period === 'weekly') {
-            $rawWeek = $request->query('week_date');
-            $ref = $now->copy();
-            if (is_string($rawWeek) && $rawWeek !== '') {
-                try {
-                    $ref = Carbon::createFromFormat('Y-m-d', $rawWeek);
-                } catch (\Exception $error) {
-                    $ref = $now->copy();
-                }
-            }
+            $ref = $this->parseDateInput($request->query('week_date'), $now);
             $start = $ref->copy()->startOfWeek();
             $end = $ref->copy()->endOfWeek();
 
@@ -48,6 +81,8 @@ class DashboardController extends Controller
                 'weekDate' => $ref->toDateString(),
                 'monthValue' => $monthValue,
                 'yearValue' => $yearValue,
+                'dateFrom' => $dateFrom,
+                'dateTo' => $dateTo,
             ];
         }
 
@@ -56,7 +91,10 @@ class DashboardController extends Controller
             $ref = $now->copy();
             if (is_string($rawMonth) && $rawMonth !== '') {
                 try {
-                    $ref = Carbon::createFromFormat('Y-m', $rawMonth);
+                    $parsedMonth = Carbon::createFromFormat('Y-m', $rawMonth);
+                    if ($parsedMonth) {
+                        $ref = $parsedMonth;
+                    }
                 } catch (\Exception $error) {
                     $ref = $now->copy();
                 }
@@ -72,6 +110,8 @@ class DashboardController extends Controller
                 'weekDate' => $weekDate,
                 'monthValue' => $ref->format('Y-m'),
                 'yearValue' => $yearValue,
+                'dateFrom' => $dateFrom,
+                'dateTo' => $dateTo,
             ];
         }
 
@@ -93,6 +133,32 @@ class DashboardController extends Controller
                 'weekDate' => $weekDate,
                 'monthValue' => $monthValue,
                 'yearValue' => (string) $yearInt,
+                'dateFrom' => $dateFrom,
+                'dateTo' => $dateTo,
+            ];
+        }
+
+        if ($period === 'custom') {
+            $fromDate = $this->parseDateInput($request->query('date_from'), $defaultFrom);
+            $toDate = $this->parseDateInput($request->query('date_to'), $now);
+            if ($fromDate->gt($toDate)) {
+                $swap = $fromDate;
+                $fromDate = $toDate;
+                $toDate = $swap;
+            }
+            $start = $fromDate->copy()->startOfDay();
+            $end = $toDate->copy()->endOfDay();
+
+            return [
+                'period' => 'custom',
+                'label' => 'Detailed Report ('.$fromDate->format('M j, Y').' - '.$toDate->format('M j, Y').')',
+                'start' => $start,
+                'end' => $end,
+                'weekDate' => $weekDate,
+                'monthValue' => $monthValue,
+                'yearValue' => $yearValue,
+                'dateFrom' => $fromDate->toDateString(),
+                'dateTo' => $toDate->toDateString(),
             ];
         }
 
@@ -104,51 +170,144 @@ class DashboardController extends Controller
             'weekDate' => $weekDate,
             'monthValue' => $monthValue,
             'yearValue' => $yearValue,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
         ];
     }
 
-    /** Builds period summary counts, chart breakdowns, and report rows. */
-    private function buildPeriodSummary(?Carbon $start, ?Carbon $end): array
+    /** Reads optional Barangay and Status report filters from query parameters. */
+    private function resolveExtraFilters(Request $request): array
     {
-        $baseQuery = Report::query();
-        if ($start && $end) {
-            $baseQuery->whereBetween('created_at', [$start, $end]);
+        $barangayId = null;
+        $rawBarangay = $request->query('barangay_id');
+        if (is_scalar($rawBarangay) && (int) $rawBarangay > 0) {
+            $barangayId = (int) $rawBarangay;
         }
 
-        $total = (clone $baseQuery)->count();
-        $resolved = (clone $baseQuery)
-            ->whereIn('status', ['Resolved', 'Closed'])
-            ->count();
-        $inProgress = (clone $baseQuery)
-            ->whereIn('status', ['Assigned', 'In Progress', 'For Verification', 'Reopened'])
-            ->count();
-        $pending = (clone $baseQuery)
-            ->whereIn('status', ['Pending', 'Not Resolved'])
-            ->count();
+        $statusFilter = '';
+        $rawStatus = $request->query('status');
+        if (is_string($rawStatus) && in_array($rawStatus, Report::STATUSES, true)) {
+            $statusFilter = $rawStatus;
+        }
+
+        return [
+            'barangayId' => $barangayId,
+            'status' => $statusFilter,
+        ];
+    }
+
+    /** Applies date range, barangay, and status filters to any Report query. */
+    private function applyReportFilters(
+        $query,
+        ?Carbon $start,
+        ?Carbon $end,
+        ?int $barangayId,
+        string $statusFilter,
+        string $tablePrefix = ''
+    ): void {
+        if ($start && $end) {
+            $query->whereBetween($tablePrefix.'created_at', [$start, $end]);
+        }
+        if ($barangayId !== null) {
+            $query->where($tablePrefix.'barangay_id', $barangayId);
+        }
+        if ($statusFilter !== '') {
+            $query->where($tablePrefix.'status', $statusFilter);
+        }
+    }
+
+    /** Groups reports by date so CGSO can review daily resolution counts in a range. */
+    private function buildDailyBreakdown($allRows): array
+    {
+        $daily = [];
+        foreach ($allRows as $row) {
+            $dayKey = $row->created_at->format('Y-m-d');
+            if (! isset($daily[$dayKey])) {
+                $daily[$dayKey] = [
+                    'date_label' => $row->created_at->format('M j, Y'),
+                    'total' => 0,
+                    'pending' => 0,
+                    'ongoing' => 0,
+                    'resolved_closed' => 0,
+                    'not_resolved' => 0,
+                ];
+            }
+            $daily[$dayKey]['total']++;
+            if ($row->status === 'Pending') {
+                $daily[$dayKey]['pending']++;
+            } elseif (in_array($row->status, ['Assigned', 'In Progress', 'For Verification', 'Reopened'], true)) {
+                $daily[$dayKey]['ongoing']++;
+            } elseif (in_array($row->status, ['Resolved', 'Closed'], true)) {
+                $daily[$dayKey]['resolved_closed']++;
+            } elseif ($row->status === 'Not Resolved') {
+                $daily[$dayKey]['not_resolved']++;
+            }
+        }
+
+        krsort($daily);
+
+        return array_values($daily);
+    }
+
+    /** Builds period summary counts, per-status breakdown, daily table, charts, and rows. */
+    private function buildPeriodSummary(
+        ?Carbon $start,
+        ?Carbon $end,
+        ?int $barangayId = null,
+        string $statusFilter = ''
+    ): array {
+        $baseQuery = Report::with(['barangay', 'user', 'collector', 'truck'])->latest('id');
+        $this->applyReportFilters($baseQuery, $start, $end, $barangayId, $statusFilter);
+        $allMatching = $baseQuery->get();
+
+        $total = $allMatching->count();
+        $resolved = 0;
+        $inProgress = 0;
+        $pending = 0;
+        $ratingSum = 0;
+        $ratedCount = 0;
+
+        $statusCounts = [];
+        foreach (Report::STATUSES as $statusName) {
+            $statusCounts[$statusName] = 0;
+        }
+
+        foreach ($allMatching as $report) {
+            if (isset($statusCounts[$report->status])) {
+                $statusCounts[$report->status]++;
+            }
+            if ($report->status === 'Resolved' || $report->status === 'Closed') {
+                $resolved++;
+            } elseif (in_array($report->status, ['Assigned', 'In Progress', 'For Verification', 'Reopened'], true)) {
+                $inProgress++;
+            } elseif ($report->status === 'Pending' || $report->status === 'Not Resolved') {
+                $pending++;
+            }
+            if ($report->feedback_rating) {
+                $ratingSum += $report->feedback_rating;
+                $ratedCount++;
+            }
+        }
+
         $rate = 0;
         if ($total > 0) {
             $rate = round($resolved / $total * 100);
         }
 
-        $byCategoryQuery = Report::selectRaw('category, count(*) as total')->groupBy('category');
-        if ($start && $end) {
-            $byCategoryQuery->whereBetween('created_at', [$start, $end]);
+        $avgRating = null;
+        if ($ratedCount > 0) {
+            $avgRating = round($ratingSum / $ratedCount, 1);
         }
+
+        $byCategoryQuery = Report::selectRaw('category, count(*) as total')->groupBy('category');
+        $this->applyReportFilters($byCategoryQuery, $start, $end, $barangayId, $statusFilter);
         $byCategory = $byCategoryQuery->pluck('total', 'category');
 
         $byBarangayQuery = Report::join('barangays', 'barangays.id', '=', 'reports.barangay_id')
             ->selectRaw('barangays.name as name, count(*) as total')
             ->groupBy('barangays.name');
-        if ($start && $end) {
-            $byBarangayQuery->whereBetween('reports.created_at', [$start, $end]);
-        }
+        $this->applyReportFilters($byBarangayQuery, $start, $end, $barangayId, $statusFilter, 'reports.');
         $byBarangay = $byBarangayQuery->pluck('total', 'name');
-
-        $rowsQuery = Report::with(['barangay', 'user', 'collector'])->latest('id');
-        if ($start && $end) {
-            $rowsQuery->whereBetween('created_at', [$start, $end]);
-        }
-        $rows = $rowsQuery->take(50)->get();
 
         return [
             'summary' => [
@@ -157,10 +316,14 @@ class DashboardController extends Controller
                 'in_progress' => $inProgress,
                 'pending' => $pending,
                 'resolution_rate' => $rate,
+                'avg_rating' => $avgRating,
+                'rated_count' => $ratedCount,
             ],
+            'statusCounts' => $statusCounts,
+            'dailyBreakdown' => $this->buildDailyBreakdown($allMatching),
             'byCategory' => $byCategory,
             'byBarangay' => $byBarangay,
-            'rows' => $rows,
+            'rows' => $allMatching->take(100),
         ];
     }
 
@@ -200,7 +363,13 @@ class DashboardController extends Controller
         $completed = $this->countCompletedSchedules($todaySchedules);
 
         $periodInfo = $this->resolvePeriodRange($request);
-        $periodData = $this->buildPeriodSummary($periodInfo['start'], $periodInfo['end']);
+        $extraFilters = $this->resolveExtraFilters($request);
+        $periodData = $this->buildPeriodSummary(
+            $periodInfo['start'],
+            $periodInfo['end'],
+            $extraFilters['barangayId'],
+            $extraFilters['status']
+        );
 
         $activeRoutes = TruckRoute::usable()->whereHas('schedules', function ($query) {
             $query->where('is_active', true);
@@ -233,24 +402,32 @@ class DashboardController extends Controller
             'stats' => $stats,
             'periodInfo' => $periodInfo,
             'reportSummary' => $periodData['summary'],
+            'statusCounts' => $periodData['statusCounts'],
+            'dailyBreakdown' => $periodData['dailyBreakdown'],
             'summaryRows' => $periodData['rows'],
             'byCategory' => $periodData['byCategory'],
             'byBarangay' => $periodData['byBarangay'],
+            'barangays' => Barangay::orderBy('name')->get(),
+            'selectedBarangayId' => $extraFilters['barangayId'],
+            'selectedStatus' => $extraFilters['status'],
             'todoCounts' => $todoCounts,
         ]);
     }
 
-    /** Downloads a CSV summary of all reports in the selected period. */
+    /** Downloads a detailed CSV summary of all reports in the selected period and filters. */
     public function exportCsv(Request $request)
     {
         $periodInfo = $this->resolvePeriodRange($request);
-        $start = $periodInfo['start'];
-        $end = $periodInfo['end'];
+        $extraFilters = $this->resolveExtraFilters($request);
 
-        $query = Report::with(['barangay', 'user', 'collector'])->latest('id');
-        if ($start && $end) {
-            $query->whereBetween('created_at', [$start, $end]);
-        }
+        $query = Report::with(['barangay', 'user', 'collector', 'truck'])->latest('id');
+        $this->applyReportFilters(
+            $query,
+            $periodInfo['start'],
+            $periodInfo['end'],
+            $extraFilters['barangayId'],
+            $extraFilters['status']
+        );
         $reports = $query->get();
 
         $fileName = 'ecowatch-'.$periodInfo['period'].'-report.csv';
@@ -266,7 +443,11 @@ class DashboardController extends Controller
                 'Location',
                 'Status',
                 'Collector',
+                'Assigned Truck',
                 'Reporter',
+                'Reporter Role',
+                'Rating (1-5)',
+                'Feedback Comment',
             ]);
 
             foreach ($reports as $report) {
@@ -278,9 +459,25 @@ class DashboardController extends Controller
                 if ($report->collector) {
                     $collectorName = $report->collector->name;
                 }
+                $truckLabel = 'Unassigned';
+                if ($report->truck) {
+                    $truckLabel = $report->truck->label;
+                }
                 $reporterName = 'Unknown';
+                $reporterRole = '';
                 if ($report->user) {
                     $reporterName = $report->user->name;
+                    $reporterRole = $report->user->roleLabel();
+                }
+
+                $ratingValue = '';
+                if ($report->feedback_rating) {
+                    $ratingValue = $report->feedback_rating.'/5';
+                }
+
+                $commentValue = '';
+                if ($report->feedback_comment) {
+                    $commentValue = $report->feedback_comment;
                 }
 
                 fputcsv($output, [
@@ -291,7 +488,11 @@ class DashboardController extends Controller
                     $report->location_text,
                     $report->status,
                     $collectorName,
+                    $truckLabel,
                     $reporterName,
+                    $reporterRole,
+                    $ratingValue,
+                    $commentValue,
                 ]);
             }
             fclose($output);

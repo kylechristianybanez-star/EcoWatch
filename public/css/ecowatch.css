@@ -2442,3 +2442,70 @@ select option {
     grid-template-columns: 1fr;
   }
 }
+
+.report-period-form select {
+  width: auto;
+}
+
+.status-breakdown-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e6ece6;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f8fbf8;
+  border: 1px solid #dfe8df;
+  font-size: 12.5px;
+}
+
+.table-subtext {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.star-picker {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  gap: 4px;
+  align-items: center;
+}
+
+.star-picker input {
+  display: none;
+}
+
+.star-picker label {
+  font-size: 24px;
+  line-height: 1;
+  color: #cbd5e1;
+  cursor: pointer;
+  margin: 0;
+  transition: color 0.12s ease;
+}
+
+.star-picker input:checked ~ label,
+.star-picker label:hover,
+.star-picker label:hover ~ label {
+  color: #f59e0b;
+}
+
+.star-display {
+  color: #f59e0b;
+  letter-spacing: 1px;
+  font-size: 14px;
+}
+
+.feedback-textarea {
+  width: 100%;
+  resize: vertical;
+}

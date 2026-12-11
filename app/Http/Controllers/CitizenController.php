@@ -253,7 +253,20 @@ class CitizenController extends Controller
             return back()->with('error', 'You can only give feedback after the collector submits the cleanup.');
         }
 
-        $data = $request->validate(['resolved' => 'required|in:yes,no']);
+        $data = $request->validate([
+            'resolved' => 'required|in:yes,no',
+            'feedback_rating' => 'nullable|integer|min:1|max:5',
+            'feedback_comment' => 'nullable|string|max:500',
+        ]);
+
+        $rating = null;
+        if (isset($data['feedback_rating']) && $data['feedback_rating'] !== '') {
+            $rating = (int) $data['feedback_rating'];
+        }
+        $comment = null;
+        if (isset($data['feedback_comment']) && trim($data['feedback_comment']) !== '') {
+            $comment = trim($data['feedback_comment']);
+        }
 
         // Older reports without cleanup submissions cannot be linked to feedback.
         $latestSubmission = $report->latestSubmission;
@@ -288,21 +301,28 @@ class CitizenController extends Controller
             $locked->update([
                 'status' => $newStatus,
                 'resident_feedback' => $answer,
+                'feedback_rating' => $rating,
+                'feedback_comment' => $comment,
                 'feedback_at' => now(),
                 'feedback_review_id' => $submissionId,
                 'feedback_reviewed_at' => null,
                 'feedback_followup_note' => null,
             ]);
 
+            $ratingNote = '';
+            if ($rating !== null) {
+                $ratingNote = ' (Rating: '.$rating.'/5)';
+            }
+
             if ($answer === 'Resolved') {
                 if ($locked->status === 'Closed') {
-                    $locked->addLog('Closed', 'Resident confirmed the problem is resolved. The report is closed.');
+                    $locked->addLog('Closed', 'Resident confirmed the problem is resolved. The report is closed.'.$ratingNote);
                 } else {
-                    $locked->addLog($locked->status, 'Resident feedback: the problem is resolved.');
+                    $locked->addLog($locked->status, 'Resident feedback: the problem is resolved.'.$ratingNote);
                 }
             } else {
                 $notResolvedLog = 'Resident feedback: the problem is still not resolved. '
-                    .'The CGSO Administrator will review it.';
+                    .'The CGSO Administrator will review it.'.$ratingNote;
                 $locked->addLog($locked->status, $notResolvedLog);
             }
             DB::commit();

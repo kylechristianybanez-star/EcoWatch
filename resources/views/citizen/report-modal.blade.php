@@ -198,6 +198,20 @@
             </b>
           </div>
 
+          @if($report->feedback_rating || $report->feedback_comment)
+            <div class="feedback-followup">
+              @if($report->feedback_rating)
+                <div>
+                  <span class="star-display">{{ $report->starsText() }}</span>
+                  <b>{{ $report->feedback_rating }}/5</b>
+                </div>
+              @endif
+              @if($report->feedback_comment)
+                <div>"{{ $report->feedback_comment }}"</div>
+              @endif
+            </div>
+          @endif
+
           @if($report->feedback_followup_note)
             <div class="feedback-followup">
               <small>📋 CGSO follow-up</small>{{ $report->feedback_followup_note }}
@@ -209,25 +223,77 @@
           @endif
         @endif
 
-        <div class="button-row">
-          <form
-            method="POST"
-            action="{{ route(auth()->user()->role . '.reports.feedback', $report) }}"
-          >
-            @csrf
-            <input type="hidden" name="resolved" value="yes">
-            <button class="button primary small" type="submit">✓ Yes, it is resolved</button>
-          </form>
+        <form
+          method="POST"
+          action="{{ route(auth()->user()->role . '.reports.feedback', $report) }}"
+        >
+          @csrf
+          <div class="field">
+            <label>Rate the cleanup service (1 to 5 stars)</label>
+            <div class="star-picker">
+              @for($star = 5; $star >= 1; $star--)
+                <input
+                  type="radio"
+                  id="star-{{ $report->id }}-{{ $star }}"
+                  name="feedback_rating"
+                  value="{{ $star }}"
+                  @checked((int) $report->feedback_rating === $star)
+                >
+                <label
+                  for="star-{{ $report->id }}-{{ $star }}"
+                  title="{{ $star }} star(s)"
+                >
+                  ★
+                </label>
+              @endfor
+            </div>
+          </div>
 
-          <form
-            method="POST"
-            action="{{ route(auth()->user()->role . '.reports.feedback', $report) }}"
-          >
-            @csrf
-            <input type="hidden" name="resolved" value="no">
-            <button class="button danger small" type="submit">✕ No, Still Not Resolved</button>
-          </form>
+          <div class="field">
+            <label for="feedback-comment-{{ $report->id }}">Comments (optional)</label>
+            <textarea
+              id="feedback-comment-{{ $report->id }}"
+              name="feedback_comment"
+              class="feedback-textarea"
+              rows="2"
+              maxlength="500"
+              placeholder="Write your feedback or comment about the cleanup..."
+            >{{ $report->feedback_comment }}</textarea>
+          </div>
+
+          <div class="button-row">
+            <button class="button primary small" type="submit" name="resolved" value="yes">
+              ✓ Yes, it is resolved
+            </button>
+            <button class="button danger small" type="submit" name="resolved" value="no">
+              ✕ No, Still Not Resolved
+            </button>
+          </div>
+        </form>
+      </div>
+    @elseif($report->status === 'Closed' && ($report->resident_feedback || $report->feedback_rating || $report->feedback_comment))
+      <div class="feedback-card feedback-good">
+        <div class="feedback-title">
+          <span class="feedback-icon">💬</span>
+          <div>
+            <b>Your Cleanup Feedback</b>
+            <small>This report is closed. Thank you for rating our service.</small>
+          </div>
         </div>
+        @if($report->feedback_rating)
+          <div class="feedback-answer">
+            <span>Rating</span>
+            <span>
+              <span class="star-display">{{ $report->starsText() }}</span>
+              <b>{{ $report->feedback_rating }}/5</b>
+            </span>
+          </div>
+        @endif
+        @if($report->feedback_comment)
+          <div class="feedback-followup">
+            <small>Comment</small>"{{ $report->feedback_comment }}"
+          </div>
+        @endif
       </div>
     @endif
   </div>

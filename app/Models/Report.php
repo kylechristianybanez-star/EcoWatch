@@ -72,6 +72,8 @@ class Report extends Model
         'rejection_reason',
         'rejected_at',
         'resident_feedback',
+        'feedback_rating',
+        'feedback_comment',
         'feedback_at',
         'submission_token',
         'feedback_review_id',
@@ -87,6 +89,7 @@ class Report extends Model
         'verified_at' => 'datetime',
         'rejected_at' => 'datetime',
         'feedback_at' => 'datetime',
+        'feedback_rating' => 'integer',
         'feedback_reviewed_at' => 'datetime',
     ];
 
@@ -228,5 +231,15 @@ class Report extends Model
             'message' => $message,
             'logged_on' => now()->toDateString(),
         ]);
+    }
+
+    /** Formats the 1-5 feedback rating as star characters, or empty string. */
+    public function starsText(): string
+    {
+        if (! $this->feedback_rating || $this->feedback_rating < 1 || $this->feedback_rating > 5) {
+            return '';
+        }
+
+        return str_repeat('★', $this->feedback_rating).str_repeat('☆', 5 - $this->feedback_rating);
     }
 }

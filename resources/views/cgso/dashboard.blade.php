@@ -40,9 +40,9 @@
   <div class="card">
     <div class="report-period-bar">
       <div>
-        <h3>📊 Summary Report — {{ $periodInfo['label'] }}</h3>
+        <h3>📊 Detailed Summary Report — {{ $periodInfo['label'] }}</h3>
         <p class="subtitle no-top-margin">
-          Filter report statistics by week, month, or year, or print this summary.
+          Filter reports by today, week, month, year, or custom From–To date range, barangay, and status.
         </p>
       </div>
 
@@ -53,6 +53,10 @@
               'week_date' => $periodInfo['weekDate'],
               'month' => $periodInfo['monthValue'],
               'year' => $periodInfo['yearValue'],
+              'date_from' => $periodInfo['dateFrom'],
+              'date_to' => $periodInfo['dateTo'],
+              'barangay_id' => $selectedBarangayId,
+              'status' => $selectedStatus,
           ];
         @endphp
         <a class="button small" href="{{ route('cgso.dashboard.export', $exportParams) }}">
@@ -68,14 +72,16 @@
       @php
         $periodTabs = [
             'all' => 'All Time',
+            'daily' => 'Today',
             'weekly' => 'Weekly',
             'monthly' => 'Monthly',
             'yearly' => 'Yearly',
+            'custom' => 'Custom (From - To)',
         ];
       @endphp
       @foreach($periodTabs as $tabKey => $tabLabel)
         <a
-          href="{{ route('cgso.dashboard', ['period' => $tabKey]) }}"
+          href="{{ route('cgso.dashboard', ['period' => $tabKey, 'barangay_id' => $selectedBarangayId, 'status' => $selectedStatus]) }}"
           @if($periodInfo['period'] === $tabKey)
             class="button small primary"
           @else
@@ -87,41 +93,75 @@
       @endforeach
     </div>
 
-    @if($periodInfo['period'] !== 'all')
-      <form method="GET" action="{{ route('cgso.dashboard') }}" class="report-period-form no-print">
-        <input type="hidden" name="period" value="{{ $periodInfo['period'] }}">
+    <form method="GET" action="{{ route('cgso.dashboard') }}" class="report-period-form no-print">
+      <input type="hidden" name="period" value="{{ $periodInfo['period'] }}">
 
-        @if($periodInfo['period'] === 'weekly')
-          <label for="period-week">Week containing date</label>
-          <input
-            id="period-week"
-            type="date"
-            name="week_date"
-            value="{{ $periodInfo['weekDate'] }}"
-          >
-        @elseif($periodInfo['period'] === 'monthly')
-          <label for="period-month">Select Month</label>
-          <input
-            id="period-month"
-            type="month"
-            name="month"
-            value="{{ $periodInfo['monthValue'] }}"
-          >
-        @else
-          <label for="period-year">Select Year</label>
-          <input
-            id="period-year"
-            type="number"
-            name="year"
-            min="2020"
-            max="2100"
-            value="{{ $periodInfo['yearValue'] }}"
-          >
-        @endif
+      @if($periodInfo['period'] === 'weekly')
+        <label for="period-week">Week containing</label>
+        <input
+          id="period-week"
+          type="date"
+          name="week_date"
+          value="{{ $periodInfo['weekDate'] }}"
+        >
+      @elseif($periodInfo['period'] === 'monthly')
+        <label for="period-month">Month</label>
+        <input
+          id="period-month"
+          type="month"
+          name="month"
+          value="{{ $periodInfo['monthValue'] }}"
+        >
+      @elseif($periodInfo['period'] === 'yearly')
+        <label for="period-year">Year</label>
+        <input
+          id="period-year"
+          type="number"
+          name="year"
+          min="2020"
+          max="2100"
+          value="{{ $periodInfo['yearValue'] }}"
+        >
+      @elseif($periodInfo['period'] === 'custom')
+        <label for="period-from">From</label>
+        <input
+          id="period-from"
+          type="date"
+          name="date_from"
+          value="{{ $periodInfo['dateFrom'] }}"
+        >
+        <label for="period-to">To</label>
+        <input
+          id="period-to"
+          type="date"
+          name="date_to"
+          value="{{ $periodInfo['dateTo'] }}"
+        >
+      @endif
 
-        <button class="button small primary" type="submit">Apply</button>
-      </form>
-    @endif
+      <label for="filter-barangay">Barangay</label>
+      <select id="filter-barangay" name="barangay_id">
+        <option value="">All Barangays</option>
+        @foreach($barangays as $barangay)
+          <option value="{{ $barangay->id }}" @selected($selectedBarangayId === $barangay->id)>
+            {{ $barangay->name }}
+          </option>
+        @endforeach
+      </select>
+
+      <label for="filter-status">Status</label>
+      <select id="filter-status" name="status">
+        <option value="">All Statuses</option>
+        @foreach(\App\Models\Report::STATUSES as $statusOption)
+          <option @selected($selectedStatus === $statusOption)>{{ $statusOption }}</option>
+        @endforeach
+      </select>
+
+      <button class="button small primary" type="submit">Apply</button>
+      @if($periodInfo['period'] !== 'all' || $selectedBarangayId !== null || $selectedStatus !== '')
+        <a class="button small" href="{{ route('cgso.dashboard') }}">Reset</a>
+      @endif
+    </form>
 
     <div class="grid grid-five">
       <div class="stat">
@@ -141,9 +181,34 @@
         <span>In Progress / Verification</span>
       </div>
       <div class="stat">
-        <b>{{ $reportSummary['resolution_rate'] }}%</b>
-        <span>Resolution Rate</span>
+        <b>
+          @if($reportSummary['avg_rating'] !== null)
+            {{ $reportSummary['avg_rating'] }} ★
+          @else
+            —
+          @endif
+        </b>
+        <span>
+          Avg Rating
+          @if($reportSummary['rated_count'] > 0)
+            ({{ $reportSummary['rated_count'] }} rated)
+          @else
+            ({{ $reportSummary['resolution_rate'] }}% resolved)
+          @endif
+        </span>
       </div>
+    </div>
+
+    <div class="status-breakdown-row">
+      @foreach($statusCounts as $statusName => $statusTotal)
+        @php
+          $pillClass = str_replace(' ', '', $statusName);
+        @endphp
+        <div class="status-pill">
+          <span class="badge badge-{{ $pillClass }}">{{ $statusName }}</span>
+          <b>{{ $statusTotal }}</b>
+        </div>
+      @endforeach
     </div>
   </div>
 
@@ -167,6 +232,40 @@
     </div>
   </div>
 
+  @if(count($dailyBreakdown) > 0)
+    <br>
+
+    <div class="card">
+      <h3>📅 Daily Report Breakdown — {{ $periodInfo['label'] }}</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Total</th>
+              <th>Pending</th>
+              <th>In Progress / Verification</th>
+              <th>Resolved / Closed</th>
+              <th>Not Resolved</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach($dailyBreakdown as $day)
+              <tr>
+                <td><b>{{ $day['date_label'] }}</b></td>
+                <td><b>{{ $day['total'] }}</b></td>
+                <td>{{ $day['pending'] }}</td>
+                <td>{{ $day['ongoing'] }}</td>
+                <td>{{ $day['resolved_closed'] }}</td>
+                <td>{{ $day['not_resolved'] }}</td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    </div>
+  @endif
+
   <br>
 
   <div class="card">
@@ -183,10 +282,12 @@
           <tr>
             <th>ID</th>
             <th>Date</th>
-            <th>Barangay</th>
+            <th>Barangay & Location</th>
             <th>Category</th>
+            <th>Reported By</th>
+            <th>Collector & Truck</th>
             <th>Status</th>
-            <th>Collector</th>
+            <th>Rating & Comment</th>
           </tr>
         </thead>
         <tbody>
@@ -196,25 +297,60 @@
               if ($row->barangay) {
                   $rowBarangay = $row->barangay->name;
               }
+              $rowReporter = 'Unknown';
+              $rowReporterRole = '';
+              if ($row->user) {
+                  $rowReporter = $row->user->name;
+                  $rowReporterRole = $row->user->roleLabel();
+              }
               $rowCollector = 'Unassigned';
               if ($row->collector) {
                   $rowCollector = $row->collector->name;
+              }
+              $rowTruck = '';
+              if ($row->truck) {
+                  $rowTruck = $row->truck->label;
               }
               $rowBadgeClass = str_replace(' ', '', $row->status);
             @endphp
             <tr>
               <td><b>{{ $row->code }}</b></td>
               <td>{{ $row->created_at->format('M j, Y') }}</td>
-              <td>{{ $rowBarangay }}</td>
+              <td>
+                <b>{{ $rowBarangay }}</b>
+                <div class="table-subtext">{{ $row->location_text }}</div>
+              </td>
               <td>{{ $row->category }}</td>
+              <td>
+                <b>{{ $rowReporter }}</b>
+                @if($rowReporterRole !== '')
+                  <div class="table-subtext">{{ $rowReporterRole }}</div>
+                @endif
+              </td>
+              <td>
+                {{ $rowCollector }}
+                @if($rowTruck !== '')
+                  <div class="table-subtext">{{ $rowTruck }}</div>
+                @endif
+              </td>
               <td>
                 <span class="badge badge-{{ $rowBadgeClass }}">{{ $row->status }}</span>
               </td>
-              <td>{{ $rowCollector }}</td>
+              <td>
+                @if($row->feedback_rating)
+                  <span class="star-display">{{ $row->starsText() }}</span>
+                  <b>{{ $row->feedback_rating }}/5</b>
+                @else
+                  <span class="subtitle">—</span>
+                @endif
+                @if($row->feedback_comment)
+                  <div class="table-subtext">"{{ $row->feedback_comment }}"</div>
+                @endif
+              </td>
             </tr>
           @empty
             <tr>
-              <td colspan="6" class="empty">No garbage reports recorded for this period.</td>
+              <td colspan="8" class="empty">No garbage reports recorded for this period.</td>
             </tr>
           @endforelse
         </tbody>

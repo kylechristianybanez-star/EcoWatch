@@ -287,4 +287,114 @@ class FlowFixesTest extends TestCase
         $notesPage->assertDontSee('Other note on Truck 2');
         $notesPage->assertSee('nav-badge');
     }
+
+    public function test_resident_can_submit_star_rating_and_comment_and_cgso_and_collector_see_it(): void
+    {
+        $resolved = Report::where('status', 'Resolved')->firstOrFail();
+
+        $this->actingAs($resolved->user)->post("/resident/reports/{$resolved->id}/feedback", [
+            'resolved' => 'yes',
+            'feedback_rating' => 5,
+            'feedback_comment' => 'Fast response and spotless sidewalk!',
+        ])->assertSessionHasNoErrors();
+
+        $fresh = $resolved->fresh();
+        $this->assertSame('Closed', $fresh->status);
+        $this->assertSame(5, $fresh->feedback_rating);
+        $this->assertSame('Fast response and spotless sidewalk!', $fresh->feedback_comment);
+        $this->assertSame('★★★★★', $fresh->starsText());
+
+        $this->actingAs($resolved->user)->get('/resident/reports?open='.$resolved->id)
+            ->assertOk()
+            ->assertSee('★★★★★')
+            ->assertSee('Fast response and spotless sidewalk!');
+
+        $this->loginAs('admin@ecowatch.com')->get('/cgso/reports?open='.$resolved->id)
+            ->assertOk()
+            ->assertSee('5/5')
+            ->assertSee('Fast response and spotless sidewalk!');
+
+        $this->actingAs($resolved->collector)->get('/collector/dashboard')
+            ->assertOk()
+            ->assertSee('★★★★★')
+            ->assertSee('Fast response and spotless sidewalk!');
+    }
+
+    public function test_cgso_detailed_report_supports_today_and_custom_from_to_date_range_with_breakdowns_and_csv(): void
+    {
+        $sanJuan = Barangay::where('name', 'San Juan')->firstOrFail();
+        $washington = Barangay::where('name', 'Washington')->firstOrFail();
+        $resident = User::where('email', 'resident@ecowatch.com')->firstOrFail();
+        $juan = User::where('email', 'collector@ecowatch.com')->firstOrFail();
+        $truckOne = Truck::where('truck_code', 'TRUCK-001')->firstOrFail();
+
+        $inRange = Report::create([
+            'code' => 'RPT-RNG1',
+            'submission_token' => (string) Str::uuid(),
+            'category' => Report::CATEGORIES[0],
+            'barangay_id' => $sanJuan->id,
+            'user_id' => $resident->id,
+            'collector_id' => $juan->id,
+            'assigned_truck_id' => $truckOne->id,
+            'location_text' => 'Range Inside St.',
+            'lat' => 9.789,
+            'lng' => 125.490,
+            'status' => 'Closed',
+            'resident_feedback' => 'Resolved',
+            'feedback_rating' => 4,
+            'feedback_comment' => 'Great job crew',
+            'photo_path' => 'img/sample-proof.png',
+        ]);
+        $inRange->timestamps = false;
+        $inRange->created_at = Carbon::parse('2026-12-08 09:00:00');
+        $inRange->updated_at = Carbon::parse('2026-12-08 09:00:00');
+        $inRange->save();
+
+        $outOfRange = Report::create([
+            'code' => 'RPT-RNG2',
+            'submission_token' => (string) Str::uuid(),
+            'category' => Report::CATEGORIES[1],
+            'barangay_id' => $washington->id,
+            'user_id' => $resident->id,
+            'location_text' => 'Range Outside St.',
+            'lat' => 9.790,
+            'lng' => 125.495,
+            'status' => 'Pending',
+            'photo_path' => 'img/sample-proof.png',
+        ]);
+        $outOfRange->timestamps = false;
+        $outOfRange->created_at = Carbon::parse('2026-12-01 09:00:00');
+        $outOfRange->updated_at = Carbon::parse('2026-12-01 09:00:00');
+        $outOfRange->save();
+
+        Carbon::setTestNow(Carbon::parse('2026-12-11 10:00:00'));
+        try {
+            $admin = $this->loginAs('admin@ecowatch.com');
+
+            $custom = $admin->get('/cgso/dashboard?period=custom&date_from=2026-12-06&date_to=2026-12-11');
+            $custom->assertOk();
+            $custom->assertSee('Detailed Report (Dec 6, 2026 - Dec 11, 2026)');
+            $custom->assertSee('RPT-RNG1');
+            $custom->assertSee('Maria Clara');
+            $custom->assertSee('Resident');
+            $custom->assertSee('Juan Dela Cruz');
+            $custom->assertSee('Truck #01');
+            $custom->assertSee('Great job crew');
+            $custom->assertDontSee('RPT-RNG2');
+
+            $daily = $admin->get('/cgso/dashboard?period=daily');
+            $daily->assertOk();
+            $daily->assertSee('Today (Dec 11, 2026)');
+
+            $csv = $admin->get('/cgso/dashboard/export?period=custom&date_from=2026-12-06&date_to=2026-12-11&barangay_id='.$sanJuan->id);
+            $csv->assertOk();
+            $body = $csv->streamedContent();
+            $this->assertStringContainsString('RPT-RNG1', $body);
+            $this->assertStringContainsString('Great job crew', $body);
+            $this->assertStringContainsString('4/5', $body);
+            $this->assertStringNotContainsString('RPT-RNG2', $body);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }
