@@ -35,6 +35,8 @@ class FlowFixesTest extends TestCase
         $report = Report::where('status', 'Resolved')->firstOrFail();
         $this->actingAs($report->user)->post("/resident/reports/{$report->id}/feedback", [
             'resolved' => 'no',
+            'feedback_rating' => 2,
+            'feedback_comment' => 'Trash still present on corner',
         ])->assertSessionHasNoErrors();
         $this->assertSame('Not Resolved', $report->fresh()->status);
 
@@ -292,6 +294,12 @@ class FlowFixesTest extends TestCase
     {
         $resolved = Report::where('status', 'Resolved')->firstOrFail();
 
+        // Missing rating and comment should fail validation and keep the report Resolved.
+        $this->actingAs($resolved->user)->post("/resident/reports/{$resolved->id}/feedback", [
+            'resolved' => 'yes',
+        ])->assertSessionHasErrors(['feedback_rating', 'feedback_comment']);
+        $this->assertSame('Resolved', $resolved->fresh()->status);
+
         $this->actingAs($resolved->user)->post("/resident/reports/{$resolved->id}/feedback", [
             'resolved' => 'yes',
             'feedback_rating' => 5,
@@ -390,11 +398,108 @@ class FlowFixesTest extends TestCase
             $csv->assertOk();
             $body = $csv->streamedContent();
             $this->assertStringContainsString('RPT-RNG1', $body);
+            $this->assertStringContainsString('Dec 08, 2026 (Tue)', $body);
             $this->assertStringContainsString('Great job crew', $body);
-            $this->assertStringContainsString('4/5', $body);
+            $this->assertStringContainsString('4 out of 5', $body);
             $this->assertStringNotContainsString('RPT-RNG2', $body);
         } finally {
             Carbon::setTestNow();
+        }
+    }
+
+    public function test_cgso_approval_remarks_display_for_collector_and_cgso(): void
+    {
+        $report = Report::where('code', 'RPT-1001')->firstOrFail();
+
+        $admin = $this->loginAs('admin@ecowatch.com');
+        $admin->post("/cgso/reports/{$report->id}/approve", [
+            'remarks' => 'Great work clearing the corner bin quickly!',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($report->collector)->get('/collector/dashboard')
+            ->assertOk()
+            ->assertSee('CGSO Note:')
+            ->assertSee('Great work clearing the corner bin quickly!');
+
+        $this->loginAs('admin@ecowatch.com')->get('/cgso/reports?open='.$report->id)
+            ->assertOk()
+            ->assertSee('CGSO Approval Note:')
+            ->assertSee('Great work clearing the corner bin quickly!');
+    }
+
+    public function test_reopened_and_resubmitted_report_hides_stale_rating_comment_and_old_approval_note(): void
+    {
+        // Seeded Closed report RPT-1005 links its feedback to its Submitted review.
+        $seededClosed = Report::where('code', 'RPT-1005')->firstOrFail();
+        $this->assertSame('Resolved', $seededClosed->current_feedback);
+        $this->assertSame(5, $seededClosed->current_rating);
+        $this->assertNotNull($seededClosed->current_comment);
+
+        // Attempt #1: CGSO approves RPT-1001 with remarks, resident rates 1/5 Not Resolved.
+        $report = Report::where('code', 'RPT-1001')->firstOrFail();
+        $admin = $this->loginAs('admin@ecowatch.com');
+        $admin->post("/cgso/reports/{$report->id}/approve", [
+            'remarks' => 'Old approval note from attempt 1',
+        ])->assertSessionHasNoErrors();
+
+        $resident = User::findOrFail($report->user_id);
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", [
+            'resolved' => 'no',
+            'feedback_rating' => 1,
+            'feedback_comment' => 'Still messy from attempt 1',
+        ])->assertSessionHasNoErrors();
+
+        // Reopen and resubmit Attempt #2.
+        $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/reopen", [
+            'reopen_reason' => 'Clean again',
+        ])->assertSessionHasNoErrors();
+
+        $collector = User::findOrFail($report->collector_id);
+        $this->actingAs($collector)->post("/collector/reports/{$report->id}/start")->assertSessionHasNoErrors();
+        $this->actingAs($collector)->post("/collector/reports/{$report->id}/evidence", [
+            'before_photo' => UploadedFile::fake()->image('before2.jpg'),
+            'after_photo' => UploadedFile::fake()->image('after2.jpg'),
+        ])->assertSessionHasNoErrors();
+
+        $afterAttemptTwo = Report::with(['latestSubmission', 'latestApproval'])->findOrFail($report->id);
+        $this->assertNull($afterAttemptTwo->current_feedback);
+        $this->assertNull($afterAttemptTwo->current_rating);
+        $this->assertNull($afterAttemptTwo->current_comment);
+
+        $cgsoAttemptTwo = $this->loginAs('admin@ecowatch.com')->get('/cgso/reports?open='.$report->id);
+        $cgsoAttemptTwo->assertOk();
+        $modalStart = explode('id="rep'.$report->id.'"', $cgsoAttemptTwo->getContent())[1];
+        $cgsoBeforeHistory = explode('<details class="history">', $modalStart)[0];
+        $this->assertStringContainsString('No feedback yet', $cgsoBeforeHistory);
+        $this->assertStringNotContainsString('Still messy from attempt 1', $cgsoBeforeHistory);
+        $this->assertStringNotContainsString('<b>1/5</b>', $cgsoBeforeHistory);
+
+        $this->actingAs($resident)->get('/resident/reports?open='.$report->id)
+            ->assertOk()
+            ->assertDontSee('Still messy from attempt 1');
+
+        // Approve Attempt #2 without remarks: old Attempt #1 approval note callout must not show.
+        $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/approve")
+            ->assertSessionHasNoErrors();
+
+        $cgsoAfterApprove = $this->loginAs('admin@ecowatch.com')->get('/cgso/reports?open='.$report->id);
+        $cgsoAfterApprove->assertOk();
+        $approvedModalStart = explode('id="rep'.$report->id.'"', $cgsoAfterApprove->getContent())[1];
+        $approvedBeforeHistory = explode('<details class="history">', $approvedModalStart)[0];
+        $this->assertStringNotContainsString('CGSO Approval Note:', $approvedBeforeHistory);
+        $this->assertStringNotContainsString('Old approval note from attempt 1', $approvedBeforeHistory);
+
+        $this->actingAs($collector)->get('/collector/dashboard')
+            ->assertOk()
+            ->assertDontSee('Old approval note from attempt 1');
+
+        // Cleanup fake uploaded photos from this test.
+        foreach (Report::where('id', $report->id)->get() as $row) {
+            foreach (array_filter([$row->before_photo, $row->after_photo]) as $path) {
+                if (str_starts_with($path, 'uploads/') && file_exists(public_path($path))) {
+                    unlink(public_path($path));
+                }
+            }
         }
     }
 }

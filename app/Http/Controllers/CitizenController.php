@@ -9,6 +9,7 @@ use App\Models\Schedule;
 use App\Models\TruckRoute;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 /** Shared portal controller for Residents and Barangay Officials. */
@@ -253,20 +254,30 @@ class CitizenController extends Controller
             return back()->with('error', 'You can only give feedback after the collector submits the cleanup.');
         }
 
-        $data = $request->validate([
-            'resolved' => 'required|in:yes,no',
-            'feedback_rating' => 'nullable|integer|min:1|max:5',
-            'feedback_comment' => 'nullable|string|max:500',
-        ]);
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'resolved' => 'required|in:yes,no',
+                'feedback_rating' => 'required|integer|min:1|max:5',
+                'feedback_comment' => 'required|string|min:3|max:500',
+            ],
+            [
+                'feedback_rating.required' => 'Please select a star rating (1 to 5 stars).',
+                'feedback_comment.required' => 'Please write a short comment about the cleanup.',
+                'feedback_comment.min' => 'Please write at least 3 characters for your comment.',
+            ]
+        );
 
-        $rating = null;
-        if (isset($data['feedback_rating']) && $data['feedback_rating'] !== '') {
-            $rating = (int) $data['feedback_rating'];
+        if ($validator->fails()) {
+            return back()
+                ->withErrors($validator)
+                ->withInput()
+                ->with('open', $report->id);
         }
-        $comment = null;
-        if (isset($data['feedback_comment']) && trim($data['feedback_comment']) !== '') {
-            $comment = trim($data['feedback_comment']);
-        }
+
+        $data = $validator->validated();
+        $rating = (int) $data['feedback_rating'];
+        $comment = trim($data['feedback_comment']);
 
         // Older reports without cleanup submissions cannot be linked to feedback.
         $latestSubmission = $report->latestSubmission;

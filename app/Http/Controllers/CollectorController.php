@@ -134,7 +134,7 @@ class CollectorController extends Controller
             ->whereNotIn('status', ['Resolved', 'Closed'])
             ->latest('id')
             ->get();
-        $finishedReports = Report::with(['barangay', 'truck'])
+        $finishedReports = Report::with(['barangay', 'truck', 'latestApproval', 'latestSubmission'])
             ->where($reportScope)
             ->whereIn('status', ['Resolved', 'Closed'])
             ->latest('id')

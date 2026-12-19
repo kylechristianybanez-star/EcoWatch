@@ -142,6 +142,14 @@ class Report extends Model
         });
     }
 
+    /** The newest CGSO approval review of this report (including optional remarks). */
+    public function latestApproval()
+    {
+        return $this->hasOne(ReportReview::class)->ofMany(['id' => 'max'], function ($query) {
+            $query->where('action', 'Approved');
+        });
+    }
+
     /** Unreviewed "Not Resolved" feedback for the newest cleanup submission. */
     public function scopeNeedsFeedbackReview(Builder $query)
     {
@@ -180,6 +188,26 @@ class Report extends Model
         }
 
         return $this->resident_feedback;
+    }
+
+    /** Returns the rating only when feedback applies to the latest cleanup attempt. */
+    public function getCurrentRatingAttribute(): ?int
+    {
+        if ($this->current_feedback === null || ! $this->feedback_rating) {
+            return null;
+        }
+
+        return (int) $this->feedback_rating;
+    }
+
+    /** Returns the comment only when feedback applies to the latest cleanup attempt. */
+    public function getCurrentCommentAttribute(): ?string
+    {
+        if ($this->current_feedback === null || ! $this->feedback_comment) {
+            return null;
+        }
+
+        return $this->feedback_comment;
     }
 
     /** True when CGSO can assign a collector (not while In Progress with one). */
@@ -233,13 +261,17 @@ class Report extends Model
         ]);
     }
 
-    /** Formats the 1-5 feedback rating as star characters, or empty string. */
-    public function starsText(): string
+    /** Formats a 1-5 feedback rating as star characters, or empty string. */
+    public function starsText(?int $rating = null): string
     {
-        if (! $this->feedback_rating || $this->feedback_rating < 1 || $this->feedback_rating > 5) {
+        $value = $rating;
+        if ($value === null) {
+            $value = $this->current_rating;
+        }
+        if (! $value || $value < 1 || $value > 5) {
             return '';
         }
 
-        return str_repeat('★', $this->feedback_rating).str_repeat('☆', 5 - $this->feedback_rating);
+        return str_repeat('★', $value).str_repeat('☆', 5 - $value);
     }
 }

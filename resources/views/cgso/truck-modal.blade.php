@@ -45,15 +45,18 @@
   @endif
   id="{{ $modalId }}"
 >
-  <div class="modal">
+  <div class="modal wide">
     <button class="close" data-close type="button" aria-label="Close">&times;</button>
     <h2>
       @if($exists)
-        Edit {{ $truck->label }}
+        🚚 Edit {{ $truck->label }}
       @else
-        Add Truck
+        🚚 Add Truck
       @endif
     </h2>
+    <p class="subtitle no-top-margin">
+      Enter truck information, assign driver accounts, and list up to 4 regular crew helpers.
+    </p>
 
     @include('partials.modal-errors', ['show' => $useOldValues])
 
@@ -64,20 +67,44 @@
       @endif
       <input type="hidden" name="_form" value="{{ $formId }}">
 
-      <div class="two-columns">
-        <div class="field">
-          <label>Truck Code (unique)</label>
-          <input type="text" name="truck_code" value="{{ $codeValue }}" required>
-        </div>
-
-        <div class="field">
-          <label>Plate Number</label>
-          <input type="text" name="plate_number" value="{{ $plateValue }}" required>
-        </div>
-      </div>
-
-      @if(! $exists)
+      <div class="truck-form-section">
+        <div class="truck-form-section-title">Vehicle Details</div>
         <div class="two-columns">
+          <div class="field">
+            <label>Truck Code (unique)</label>
+            <input type="text" name="truck_code" value="{{ $codeValue }}" placeholder="e.g. TRUCK-007" required>
+          </div>
+
+          <div class="field">
+            <label>Plate Number</label>
+            <input type="text" name="plate_number" value="{{ $plateValue }}" placeholder="e.g. ABC-1234" required>
+          </div>
+        </div>
+
+        @if(! $exists)
+          <div class="two-columns">
+            <div class="field">
+              <label>Capacity (tons)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                name="capacity_tons"
+                value="{{ $capacityValue }}"
+                required
+              >
+            </div>
+
+            <div class="field">
+              <label>Status</label>
+              <select name="status">
+                @foreach(\App\Models\Truck::STATUSES as $status)
+                  <option @selected($statusValue === $status)>{{ $status }}</option>
+                @endforeach
+              </select>
+            </div>
+          </div>
+        @else
           <div class="field">
             <label>Capacity (tons)</label>
             <input
@@ -89,92 +116,76 @@
               required
             >
           </div>
+        @endif
+      </div>
 
+      <div class="truck-form-section">
+        <div class="truck-form-section-title">Driver & Backup Accounts</div>
+        <div class="two-columns align-start">
           <div class="field">
-            <label>Status</label>
-            <select name="status">
-              @foreach(\App\Models\Truck::STATUSES as $status)
-                <option @selected($statusValue === $status)>{{ $status }}</option>
+            <label>Main Driver / Lead</label>
+            <select name="collector_id">
+              <option value="">— None —</option>
+              @foreach($collectors as $collector)
+                <option value="{{ $collector->id }}" @selected($collectorValue == $collector->id)>
+                  {{ $collector->name }}
+                </option>
               @endforeach
             </select>
+            <small class="subtitle">
+              Main login account for this truck and crew.
+            </small>
+          </div>
+
+          <div class="field">
+            <label>Backup Collector (optional)</label>
+            <select name="backup_collector_id">
+              <option value="">— None —</option>
+              @foreach($collectors as $collector)
+                <option
+                  value="{{ $collector->id }}"
+                  @selected($backupCollectorValue == $collector->id)
+                >
+                  {{ $collector->name }}
+                </option>
+              @endforeach
+            </select>
+            <small class="subtitle">
+              Optional backup login when the main driver is unavailable.
+            </small>
           </div>
         </div>
-      @else
-        <div class="field">
-          <label>Capacity (tons)</label>
-          <input
-            type="number"
-            step="0.1"
-            min="0"
-            name="capacity_tons"
-            value="{{ $capacityValue }}"
-            required
-          >
-        </div>
-      @endif
+      </div>
 
-      <div class="two-columns">
+      <div class="truck-form-section">
+        <div class="truck-form-section-title">Regular Crew Helpers (up to 4)</div>
         <div class="field">
-          <label>Driver / Team Leader (Collector Account)</label>
-          <select name="collector_id">
-            <option value="">— None —</option>
-            @foreach($collectors as $collector)
-              <option value="{{ $collector->id }}" @selected($collectorValue == $collector->id)>
-                {{ $collector->name }}
-              </option>
-            @endforeach
-          </select>
-          <small class="subtitle">
-            Main login account for this truck and its crew.
-          </small>
-        </div>
-
-        <div class="field">
-          <label>Backup Collector Account (optional)</label>
-          <select name="backup_collector_id">
-            <option value="">— None —</option>
-            @foreach($collectors as $collector)
-              <option
-                value="{{ $collector->id }}"
-                @selected($backupCollectorValue == $collector->id)
+          <div class="two-columns">
+            @for($slot = 0; $slot < \App\Models\Truck::MAX_CREW_HELPERS; $slot++)
+              @php
+                $slotValue = '';
+                if (isset($crewValues[$slot])) {
+                    $slotValue = $crewValues[$slot];
+                }
+              @endphp
+              <input
+                type="text"
+                name="crew_names[]"
+                value="{{ $slotValue }}"
+                maxlength="100"
+                placeholder="Collector {{ $slot + 1 }}"
+                aria-label="Collector {{ $slot + 1 }}"
               >
-                {{ $collector->name }}
-              </option>
-            @endforeach
-          </select>
+            @endfor
+          </div>
           <small class="subtitle">
-            Used if the main driver's phone is lowbat or the driver is absent.
+            5 total per truck including the driver. Manage daily attendance on Collection Monitoring.
           </small>
         </div>
       </div>
 
-      <div class="field">
-        <label>Regular Crew Collectors (up to 4 helpers)</label>
-        <div class="two-columns">
-          @for($slot = 0; $slot < \App\Models\Truck::MAX_CREW_HELPERS; $slot++)
-            @php
-              $slotValue = '';
-              if (isset($crewValues[$slot])) {
-                  $slotValue = $crewValues[$slot];
-              }
-            @endphp
-            <input
-              type="text"
-              name="crew_names[]"
-              value="{{ $slotValue }}"
-              maxlength="100"
-              placeholder="Collector {{ $slot + 1 }}"
-              aria-label="Collector {{ $slot + 1 }}"
-            >
-          @endfor
-        </div>
-        <small class="subtitle">
-          5 total per truck including the driver. You can mark absences and move crew to cover
-          another truck on Collection Monitoring.
-        </small>
-      </div>
-
-      <div class="cell-right">
+      <div class="modal-footer-actions">
+        <button class="button" data-close type="button">Cancel</button>
         <button class="button primary" type="submit">
           @if($exists)
             Save Changes

@@ -267,7 +267,7 @@ class SecondReviewTest extends TestCase
         $report = $this->resolvedReport(); // cleanup attempt #1 (seeded submission)
         $resident = User::findOrFail($report->user_id);
 
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no'])->assertSessionHasNoErrors();
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no', 'feedback_rating' => 2, 'feedback_comment' => 'Garbage is still there'])->assertSessionHasNoErrors();
         $report->refresh();
         $this->assertSame('Not Resolved', $report->status); // resident "No" turns a Resolved report into Not Resolved
         $this->assertSame('Not Resolved', $report->current_feedback);
@@ -480,7 +480,7 @@ class SecondReviewTest extends TestCase
         $report = $this->resolvedReport();
         $resident = User::findOrFail($report->user_id);
 
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes'])->assertSessionHas('success');
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 5, 'feedback_comment' => 'Very clean now'])->assertSessionHas('success');
         $report->refresh();
         $this->assertSame('Closed', $report->status); // the resident's "Yes" closes the report
         $this->assertSame('Resolved', $report->resident_feedback);
@@ -503,7 +503,7 @@ class SecondReviewTest extends TestCase
     {
         $report = Report::where('code', 'RPT-1001')->first(); // For Verification
         $resident = User::findOrFail($report->user_id);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes'])->assertSessionHas('success');
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 5, 'feedback_comment' => 'Very clean now'])->assertSessionHas('success');
         $this->assertSame('For Verification', $report->fresh()->status);
     }
 
@@ -511,7 +511,7 @@ class SecondReviewTest extends TestCase
     {
         $report = $this->resolvedReport();
         $resident = User::findOrFail($report->user_id);
-        $response = $this->actingAs($resident)->followingRedirects()->from('/resident/reports')->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no']);
+        $response = $this->actingAs($resident)->followingRedirects()->from('/resident/reports')->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no', 'feedback_rating' => 2, 'feedback_comment' => 'Still not clean']);
         $response->assertSee('sent to the CGSO Administrator');
         $this->assertSame('Not Resolved', $report->fresh()->status);
         $this->assertSame('Not Resolved', $report->fresh()->resident_feedback);
@@ -528,13 +528,13 @@ class SecondReviewTest extends TestCase
         $report = Report::where('code', 'RPT-1004')->first();
         $this->assertSame(0, $report->reviews()->where('action', 'Submitted')->count());
         $resident = User::findOrFail($report->user_id);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no'])->assertSessionHas('success')->assertSessionHasNoErrors();
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no', 'feedback_rating' => 2, 'feedback_comment' => 'Sacks still left behind'])->assertSessionHas('success')->assertSessionHasNoErrors();
         $this->assertSame('Not Resolved', $report->fresh()->current_feedback);
         // It counts on the CGSO dashboard and in the filter even though there is no saved cleanup submission.
         $admin = $this->loginAs('admin@ecowatch.com');
         $admin->get('/cgso/dashboard')->assertViewHas('todoCounts', fn ($counts) => $counts['feedback'] === 1);
         $admin->get('/cgso/reports?feedback=not_resolved')->assertViewHas('reports', fn ($page) => $page->count() === 1);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes'])->assertSessionHas('success');
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 5, 'feedback_comment' => 'Very clean now'])->assertSessionHas('success');
         $this->assertSame('Closed', $report->fresh()->status);
         $this->loginAs('admin@ecowatch.com')->get('/cgso/dashboard')->assertViewHas('todoCounts', fn ($counts) => $counts['feedback'] === 0);
     }
@@ -544,7 +544,7 @@ class SecondReviewTest extends TestCase
         // RPT-1004 (collector Carlo, truck 5) is an old report that is Resolved.
         $report = Report::where('code', 'RPT-1004')->first();
         $resident = User::findOrFail($report->user_id);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no']);
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no', 'feedback_rating' => 2, 'feedback_comment' => 'Needs another pickup']);
         $this->assertSame('Not Resolved', $report->fresh()->status);
 
         // The admin reopens it. The modal opens again and explains what happens next.
@@ -564,7 +564,7 @@ class SecondReviewTest extends TestCase
         // The admin approves; the resident's Yes closes the report.
         $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/approve")->assertSessionHasNoErrors();
         $this->assertSame('Resolved', $report->fresh()->status);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes']);
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 5, 'feedback_comment' => 'Clean now thank you']);
         $this->assertSame('Closed', $report->fresh()->status);
     }
 }

@@ -9,8 +9,10 @@ use App\Models\Schedule;
 use App\Models\Truck;
 use App\Models\TruckRoute;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /** Summary stats, detailed custom reports, and charts for the CGSO dashboard. */
 class DashboardController extends Controller
@@ -198,7 +200,7 @@ class DashboardController extends Controller
 
     /** Applies date range, barangay, and status filters to any Report query. */
     private function applyReportFilters(
-        $query,
+        Builder $query,
         ?Carbon $start,
         ?Carbon $end,
         ?int $barangayId,
@@ -217,7 +219,7 @@ class DashboardController extends Controller
     }
 
     /** Groups reports by date so CGSO can review daily resolution counts in a range. */
-    private function buildDailyBreakdown($allRows): array
+    private function buildDailyBreakdown(Collection $allRows): array
     {
         $daily = [];
         foreach ($allRows as $row) {
@@ -256,7 +258,7 @@ class DashboardController extends Controller
         ?int $barangayId = null,
         string $statusFilter = ''
     ): array {
-        $baseQuery = Report::with(['barangay', 'user', 'collector', 'truck'])->latest('id');
+        $baseQuery = Report::with(['barangay', 'user', 'collector', 'truck', 'latestSubmission'])->latest('id');
         $this->applyReportFilters($baseQuery, $start, $end, $barangayId, $statusFilter);
         $allMatching = $baseQuery->get();
 
@@ -283,8 +285,9 @@ class DashboardController extends Controller
             } elseif ($report->status === 'Pending' || $report->status === 'Not Resolved') {
                 $pending++;
             }
-            if ($report->feedback_rating) {
-                $ratingSum += $report->feedback_rating;
+            $currentRating = $report->current_rating;
+            if ($currentRating) {
+                $ratingSum += $currentRating;
                 $ratedCount++;
             }
         }
@@ -420,7 +423,7 @@ class DashboardController extends Controller
         $periodInfo = $this->resolvePeriodRange($request);
         $extraFilters = $this->resolveExtraFilters($request);
 
-        $query = Report::with(['barangay', 'user', 'collector', 'truck'])->latest('id');
+        $query = Report::with(['barangay', 'user', 'collector', 'truck', 'latestSubmission'])->latest('id');
         $this->applyReportFilters(
             $query,
             $periodInfo['start'],
@@ -435,6 +438,8 @@ class DashboardController extends Controller
 
         return response()->streamDownload(function () use ($reports) {
             $output = fopen('php://output', 'w');
+            // Write UTF-8 BOM so Microsoft Excel reads text cleanly.
+            fwrite($output, "\xEF\xBB\xBF");
             fputcsv($output, [
                 'Report ID',
                 'Date',
@@ -471,18 +476,20 @@ class DashboardController extends Controller
                 }
 
                 $ratingValue = '';
-                if ($report->feedback_rating) {
-                    $ratingValue = $report->feedback_rating.'/5';
+                $currentRating = $report->current_rating;
+                if ($currentRating) {
+                    $ratingValue = $currentRating.' out of 5';
                 }
 
                 $commentValue = '';
-                if ($report->feedback_comment) {
-                    $commentValue = $report->feedback_comment;
+                $currentComment = $report->current_comment;
+                if ($currentComment) {
+                    $commentValue = $currentComment;
                 }
 
                 fputcsv($output, [
                     $report->code,
-                    $report->created_at->format('Y-m-d'),
+                    $report->created_at->format('M d, Y (D)'),
                     $barangayName,
                     $report->category,
                     $report->location_text,

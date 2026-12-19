@@ -147,7 +147,7 @@
       @endif
     </div>
 
-    <div class="detail-grid">
+    <div class="detail-grid detail-grid-three">
       <div>
         <small>🧑‍🔧 Assigned Collector</small>
         @if($report->collector)
@@ -172,24 +172,61 @@
           —
         @endif
       </div>
-      <div>
-        <small>💬 Resident Feedback (newest cleanup)</small>
-        @if($currentFeedback)
-          {{ $currentFeedback }}
-        @else
-          —
-        @endif
-        @if($report->feedback_rating)
-          <div>
+    </div>
+
+    <div
+      @if($currentFeedback === 'Not Resolved')
+        class="cgso-feedback-box cgso-feedback-bad"
+      @elseif($currentFeedback === 'Resolved')
+        class="cgso-feedback-box cgso-feedback-good"
+      @else
+        class="cgso-feedback-box"
+      @endif
+    >
+      <div class="cgso-feedback-head">
+        <div class="cgso-feedback-title">
+          <b>💬 Resident Feedback</b>
+          @if($currentFeedback === 'Not Resolved')
+            <span class="badge badge-NotResolved">✕ Not Resolved</span>
+          @elseif($currentFeedback === 'Resolved')
+            <span class="badge badge-Resolved">✓ Resolved</span>
+          @else
+            <span class="subtitle">No feedback yet</span>
+          @endif
+        </div>
+
+        @if($report->current_rating)
+          <div class="cgso-feedback-rating">
             <span class="star-display">{{ $report->starsText() }}</span>
-            <b>{{ $report->feedback_rating }}/5</b>
+            <b>{{ $report->current_rating }}/5</b>
           </div>
         @endif
-        @if($report->feedback_comment)
-          <div class="subtitle">"{{ $report->feedback_comment }}"</div>
-        @endif
       </div>
+
+      @if($report->current_comment)
+        <div class="cgso-feedback-quote">
+          <div class="cgso-feedback-meta">
+            <span>{{ $report->user->name ?? 'Resident' }}</span>
+            @if($report->feedback_at)
+              <span>· {{ $report->feedback_at->format('M j, Y g:i A') }}</span>
+            @endif
+          </div>
+          "{{ $report->current_comment }}"
+        </div>
+      @endif
     </div>
+
+    @php
+      $approvalRemark = null;
+      if ($report->latestApproval && $report->latestApproval->remarks) {
+          $approvalRemark = $report->latestApproval->remarks;
+      }
+    @endphp
+    @if($approvalRemark && ($report->status === 'Resolved' || $report->status === 'Closed'))
+      <div class="cgso-approval-note">
+        <b>📋 CGSO Approval Note:</b> "{{ $approvalRemark }}"
+      </div>
+    @endif
 
     @if($report->instructions)
       <p>

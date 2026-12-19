@@ -137,6 +137,7 @@ class ReportController extends Controller
             'assignments.collector',
             'reviews.user',
             'latestSubmission',
+            'latestApproval',
         ];
         $query = Report::with($relations)->latest('id');
         $this->applyReportFilters($query, $request);
@@ -393,8 +394,8 @@ class ReportController extends Controller
                 'rejection_reason' => null,
             ]);
             $remarks = null;
-            if (isset($data['remarks'])) {
-                $remarks = $data['remarks'];
+            if (isset($data['remarks']) && trim($data['remarks']) !== '') {
+                $remarks = trim($data['remarks']);
             }
             ReportReview::create([
                 'report_id' => $report->id,
@@ -402,7 +403,11 @@ class ReportController extends Controller
                 'user_id' => $request->user()->id,
                 'remarks' => $remarks,
             ]);
-            $report->addLog('Resolved', 'Cleanup approved by the CGSO Administrator.');
+            $logMessage = 'Cleanup approved by the CGSO Administrator.';
+            if ($remarks !== null) {
+                $logMessage = $logMessage.' Remarks: '.$remarks;
+            }
+            $report->addLog('Resolved', $logMessage);
             DB::commit();
         } catch (\Exception $error) {
             DB::rollBack();

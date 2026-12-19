@@ -333,7 +333,7 @@ class WorkflowTest extends TestCase
         $this->assignToJuan($report);
         $this->submitCleanup($report);
 
-        $this->loginAs('resident@ecowatch.com')->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes'])->assertSessionHasNoErrors();
+        $this->loginAs('resident@ecowatch.com')->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 5, 'feedback_comment' => 'Looks clean in the photos'])->assertSessionHasNoErrors();
         $report->refresh();
         $this->assertSame('For Verification', $report->status);
         $this->assertSame('Resolved', $report->resident_feedback);

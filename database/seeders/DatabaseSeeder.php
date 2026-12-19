@@ -479,13 +479,18 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
             if ($hasPhotos) {
-                ReportReview::create([
+                $submittedReview = ReportReview::create([
                     'report_id' => $report->id,
                     'action' => 'Submitted',
                     'user_id' => $collectorId,
                     'before_photo' => 'img/sample-before.jpg',
                     'after_photo' => 'img/sample-after.jpg',
                 ]);
+                if ($status === 'Closed') {
+                    $report->timestamps = false;
+                    $report->feedback_review_id = $submittedReview->id;
+                    $report->save();
+                }
                 if (in_array($status, ['Resolved', 'Closed'], true)) {
                     ReportReview::create([
                         'report_id' => $report->id,

@@ -1,5 +1,5 @@
 @php
-  $modalIsOpen = (request()->query('open') == $report->id);
+  $modalIsOpen = (request()->query('open') == $report->id || session('open') == $report->id);
   $canSendFeedback = $report->user_id === auth()->id()
       && ($report->status === 'For Verification'
           || $report->status === 'Resolved'
@@ -198,16 +198,16 @@
             </b>
           </div>
 
-          @if($report->feedback_rating || $report->feedback_comment)
+          @if($report->current_rating || $report->current_comment)
             <div class="feedback-followup">
-              @if($report->feedback_rating)
+              @if($report->current_rating)
                 <div>
                   <span class="star-display">{{ $report->starsText() }}</span>
-                  <b>{{ $report->feedback_rating }}/5</b>
+                  <b>{{ $report->current_rating }}/5</b>
                 </div>
               @endif
-              @if($report->feedback_comment)
-                <div>"{{ $report->feedback_comment }}"</div>
+              @if($report->current_comment)
+                <div>"{{ $report->current_comment }}"</div>
               @endif
             </div>
           @endif
@@ -228,8 +228,32 @@
           action="{{ route(auth()->user()->role . '.reports.feedback', $report) }}"
         >
           @csrf
+          @php
+            $hasFeedbackErrors = session('open') == $report->id
+                && ($errors->has('feedback_rating') || $errors->has('feedback_comment'));
+            $selectedStar = (int) $report->current_rating;
+            $commentInputValue = $report->current_comment ?? '';
+            if (session('open') == $report->id) {
+                $selectedStar = (int) old('feedback_rating', $report->current_rating);
+                $commentInputValue = old_text('feedback_comment', $commentInputValue);
+            }
+          @endphp
+
+          @if($hasFeedbackErrors)
+            <div class="alert bad">
+              @if($errors->has('feedback_rating'))
+                <div>{{ $errors->first('feedback_rating') }}</div>
+              @endif
+              @if($errors->has('feedback_comment'))
+                <div>{{ $errors->first('feedback_comment') }}</div>
+              @endif
+            </div>
+          @endif
+
           <div class="field">
-            <label>Rate the cleanup service (1 to 5 stars)</label>
+            <label>
+              Rate the cleanup service (1 to 5 stars) <span class="required-mark">*</span>
+            </label>
             <div class="star-picker">
               @for($star = 5; $star >= 1; $star--)
                 <input
@@ -237,7 +261,8 @@
                   id="star-{{ $report->id }}-{{ $star }}"
                   name="feedback_rating"
                   value="{{ $star }}"
-                  @checked((int) $report->feedback_rating === $star)
+                  required
+                  @checked($selectedStar === $star)
                 >
                 <label
                   for="star-{{ $report->id }}-{{ $star }}"
@@ -250,15 +275,19 @@
           </div>
 
           <div class="field">
-            <label for="feedback-comment-{{ $report->id }}">Comments (optional)</label>
+            <label for="feedback-comment-{{ $report->id }}">
+              Comments <span class="required-mark">*</span>
+            </label>
             <textarea
               id="feedback-comment-{{ $report->id }}"
               name="feedback_comment"
               class="feedback-textarea"
               rows="2"
+              minlength="3"
               maxlength="500"
               placeholder="Write your feedback or comment about the cleanup..."
-            >{{ $report->feedback_comment }}</textarea>
+              required
+            >{{ $commentInputValue }}</textarea>
           </div>
 
           <div class="button-row">
@@ -271,27 +300,35 @@
           </div>
         </form>
       </div>
-    @elseif($report->status === 'Closed' && ($report->resident_feedback || $report->feedback_rating || $report->feedback_comment))
+    @elseif($report->status === 'Closed' && ($report->current_feedback || $report->current_rating || $report->current_comment))
+      @php
+        $isOwnReport = ($report->user_id === auth()->id());
+      @endphp
       <div class="feedback-card feedback-good">
         <div class="feedback-title">
           <span class="feedback-icon">💬</span>
           <div>
-            <b>Your Cleanup Feedback</b>
-            <small>This report is closed. Thank you for rating our service.</small>
+            @if($isOwnReport)
+              <b>Your Cleanup Feedback</b>
+              <small>This report is closed. Thank you for rating our service.</small>
+            @else
+              <b>Reporter's Cleanup Feedback</b>
+              <small>This report is closed.</small>
+            @endif
           </div>
         </div>
-        @if($report->feedback_rating)
+        @if($report->current_rating)
           <div class="feedback-answer">
             <span>Rating</span>
             <span>
               <span class="star-display">{{ $report->starsText() }}</span>
-              <b>{{ $report->feedback_rating }}/5</b>
+              <b>{{ $report->current_rating }}/5</b>
             </span>
           </div>
         @endif
-        @if($report->feedback_comment)
+        @if($report->current_comment)
           <div class="feedback-followup">
-            <small>Comment</small>"{{ $report->feedback_comment }}"
+            <small>Comment</small>"{{ $report->current_comment }}"
           </div>
         @endif
       </div>

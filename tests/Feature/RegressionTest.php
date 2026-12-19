@@ -378,7 +378,11 @@ class RegressionTest extends TestCase
     {
         $report = Report::where('code', 'RPT-1001')->first();
         $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/approve")->assertSessionHasNoErrors();
-        $this->actingAs(User::findOrFail($report->user_id))->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no'])->assertSessionHasNoErrors();
+        $this->actingAs(User::findOrFail($report->user_id))->post("/resident/reports/{$report->id}/feedback", [
+            'resolved' => 'no',
+            'feedback_rating' => 2,
+            'feedback_comment' => 'Still needs cleanup',
+        ])->assertSessionHasNoErrors();
 
         $note = str_repeat('N', 500);
         $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/feedback-review", ['followup_note' => $note])->assertSessionHasNoErrors();
@@ -392,7 +396,11 @@ class RegressionTest extends TestCase
     {
         $report = Report::where('code', 'RPT-1001')->first();
         $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/approve");
-        $this->actingAs(User::findOrFail($report->user_id))->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no']);
+        $this->actingAs(User::findOrFail($report->user_id))->post("/resident/reports/{$report->id}/feedback", [
+            'resolved' => 'no',
+            'feedback_rating' => 2,
+            'feedback_comment' => 'Still needs cleanup',
+        ]);
 
         // Make the history insert fail: the review mark must roll back with it.
         $logCountBefore = $report->logs()->count();
@@ -578,9 +586,9 @@ class RegressionTest extends TestCase
         $this->assertSame('For Verification', $report->fresh()->status);
 
         // Resident Yes/No is feedback only.
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes'])->assertSessionHasNoErrors();
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 4, 'feedback_comment' => 'Looks cleaned so far'])->assertSessionHasNoErrors();
         $this->assertSame('For Verification', $report->fresh()->status);
-        $this->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no'])->assertSessionHasNoErrors();
+        $this->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no', 'feedback_rating' => 2, 'feedback_comment' => 'Some trash remains'])->assertSessionHasNoErrors();
         $this->assertSame('For Verification', $report->fresh()->status);
 
         // CGSO rejects, may change the collector, collector redoes it, CGSO approves.
@@ -592,7 +600,7 @@ class RegressionTest extends TestCase
         $this->post("/collector/reports/{$report->id}/evidence", ['before_photo' => $this->photo(), 'after_photo' => $this->photo()])->assertSessionHasNoErrors();
         $this->loginAs('admin@ecowatch.com')->post("/cgso/reports/{$report->id}/approve")->assertSessionHasNoErrors();
         $this->assertSame('Resolved', $report->fresh()->status);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes'])->assertSessionHasNoErrors();
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'yes', 'feedback_rating' => 5, 'feedback_comment' => 'Completely clean now'])->assertSessionHasNoErrors();
         $this->assertSame('Closed', $report->fresh()->status);
 
         foreach (Report::where('id', $report->id)->get() as $row) {

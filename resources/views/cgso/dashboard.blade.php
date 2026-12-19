@@ -337,14 +337,14 @@
                 <span class="badge badge-{{ $rowBadgeClass }}">{{ $row->status }}</span>
               </td>
               <td>
-                @if($row->feedback_rating)
+                @if($row->current_rating)
                   <span class="star-display">{{ $row->starsText() }}</span>
-                  <b>{{ $row->feedback_rating }}/5</b>
+                  <b>{{ $row->current_rating }}/5</b>
                 @else
                   <span class="subtitle">—</span>
                 @endif
-                @if($row->feedback_comment)
-                  <div class="table-subtext">"{{ $row->feedback_comment }}"</div>
+                @if($row->current_comment)
+                  <div class="table-subtext">"{{ $row->current_comment }}"</div>
                 @endif
               </td>
             </tr>

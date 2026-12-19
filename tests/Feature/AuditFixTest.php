@@ -128,7 +128,11 @@ class AuditFixTest extends TestCase
         $admin->post("/cgso/reports/{$report->id}/approve")->assertSessionHasNoErrors();
 
         $resident = User::findOrFail($report->user_id);
-        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", ['resolved' => 'no'])->assertSessionHasNoErrors();
+        $this->actingAs($resident)->post("/resident/reports/{$report->id}/feedback", [
+            'resolved' => 'no',
+            'feedback_rating' => 2,
+            'feedback_comment' => 'Still dirty near the corner',
+        ])->assertSessionHasNoErrors();
         $this->assertSame('Not Resolved', $report->fresh()->status);
 
         // Collector dashboard explains the Not Resolved status.
